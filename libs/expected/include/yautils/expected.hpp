@@ -97,6 +97,11 @@ concept MappedValue =
     not isUnexpected<std::remove_cvref_t<ValueT>> and not std::same_as<std::remove_cvref_t<ValueT>, UnexpectTag> and
     not std::same_as<std::remove_cvref_t<ValueT>, std::in_place_t> and
     std::constructible_from<std::remove_cvref_t<ValueT>, ValueT>;
+
+template <class ErrorResultT>
+concept MappedError =
+    ValueObject<ErrorResultT> and std::constructible_from<std::remove_cvref_t<ErrorResultT>, ErrorResultT>;
+
 }  // namespace detail
 
 template <class ErrorT>
@@ -363,7 +368,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&> and detail::MappedValue<std::invoke_result_t<FuncT, ErrorT&>> and
+    requires std::invocable<FuncT, ErrorT&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&>> and
              std::constructible_from<ValueT, ValueT&>
     constexpr auto mapError(FuncT&& f) & noexcept
     {
@@ -377,7 +382,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&> and
-             detail::MappedValue<std::invoke_result_t<FuncT, const ErrorT&>> and
+             detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&>> and
              std::constructible_from<ValueT, const ValueT&>
     constexpr auto mapError(FuncT&& f) const& noexcept
     {
@@ -390,7 +395,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&&> and detail::MappedValue<std::invoke_result_t<FuncT, ErrorT&&>> and
+    requires std::invocable<FuncT, ErrorT&&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&&>> and
              std::constructible_from<ValueT, ValueT>
     constexpr auto mapError(FuncT&& f) && noexcept
     {
@@ -405,7 +410,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&&> and
-             detail::MappedValue<std::invoke_result_t<FuncT, const ErrorT&&>> and
+             detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&&>> and
              std::constructible_from<ValueT, const ValueT>
     constexpr auto mapError(FuncT&& f) const&& noexcept
     {
@@ -677,7 +682,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&> and detail::MappedValue<std::invoke_result_t<FuncT, ErrorT&>>
+    requires std::invocable<FuncT, ErrorT&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&>>
     constexpr auto mapError(FuncT&& f) & noexcept
     {
         using OtherErrorT = std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&>>;
@@ -689,7 +694,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, const ErrorT&> and detail::MappedValue<std::invoke_result_t<FuncT, const ErrorT&>>
+    requires std::invocable<FuncT, const ErrorT&> and detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&>>
     constexpr auto mapError(FuncT&& f) const& noexcept
     {
         using OtherErrorT = std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&>>;
@@ -701,7 +706,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&&> and detail::MappedValue<std::invoke_result_t<FuncT, ErrorT&&>>
+    requires std::invocable<FuncT, ErrorT&&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&&>>
     constexpr auto mapError(FuncT&& f) && noexcept
     {
         using OtherErrorT = std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&&>>;
@@ -714,7 +719,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, const ErrorT&&> and detail::MappedValue<std::invoke_result_t<FuncT, const ErrorT&&>>
+    requires std::invocable<FuncT, const ErrorT&&> and detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&&>>
     constexpr auto mapError(FuncT&& f) const&& noexcept
     {
         using OtherErrorT = std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&&>>;

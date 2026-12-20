@@ -37,5 +37,6 @@
 
 ## 6. Re-review fixes
 
-- [x] 6.1 Make the result constructibility check reference-only (`ExpectedResultConstructible`), so prvalue `Expected<Immobile, int>` works for andThen/orElse; pass raw `invoke_result_t` to void orElse constraints; exclude `UnexpectTag`/`std::in_place_t` from `MappedValue`; add compile-time regression concepts.
+- [x] 6.1 Make the result constructibility check reference-only (`ExpectedResultConstructible`), so prvalue `Expected<Immobile, int>` works for andThen/orElse; pass raw `invoke_result_t` to void orElse constraints; split `MappedValue` (value-result exclusions) from `MappedError` (any constructible error result, including tags) and add regression tests/concepts.
 - [x] 6.2 Re-run full checks, commit and push to PR #1, request subagent re-review.
+- [x] 6.3 Fix the review-found `mapError` tag-result regression by splitting `MappedValue`/`MappedError`; add tests for tag-valued mapError results.

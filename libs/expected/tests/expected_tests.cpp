@@ -274,6 +274,9 @@ void testVoidSpecialization()
     auto okErr = ok.mapError([](int value) { return value + 1; });
     check(okErr.hasValue(), "void Expected mapError keeps success");
 
+    auto tagVoidError = error.mapError([](int) { return yautils::unexpect; });
+    check(not tagVoidError.hasValue(), "void Expected mapError allows UnexpectTag as the new error type");
+
     auto chained = ok.andThen([] { return yautils::Expected<int, int>(7); });
     check(chained.hasValue() and chained.value() == 7, "void Expected andThen invokes callback");
     auto chainedError = error.andThen([] { return yautils::Expected<int, int>(1); });
@@ -339,6 +342,10 @@ void testMapError()
     auto referencedError = error.mapError([&](const std::string&) -> const std::string& { return mappedText; });
     check(not referencedError.hasValue() and referencedError.error() == "mapped error",
           "mapError copies a reference-returning callback result");
+
+    auto tagMappedError = error.mapError([](const std::string&) { return yautils::unexpect; });
+    static_assert(std::same_as<decltype(tagMappedError)::ErrorType, yautils::UnexpectTag>);
+    check(not tagMappedError.hasValue(), "mapError allows UnexpectTag as the new error type");
 }
 
 void testAndThen()
