@@ -4,6 +4,8 @@
 #include <concepts>
 #include <cstddef>
 #include <iostream>
+#include <memory>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -59,6 +61,30 @@ struct WrappedBody
 {
     Wrapper<0> first;
     Wrapper<1> second;
+};
+
+struct OptionalBody
+{
+    int                id {};
+    std::optional<int> maybe;
+};
+
+struct MoveBody
+{
+    std::unique_ptr<int> owned;
+    int                  tag {};
+};
+
+struct ConstFields
+{
+    const int         number;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): tests const fields
+    const std::string text;    // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): tests const fields
+};
+
+struct VolatileFields
+{
+    volatile int number;
+    int          other;
 };
 
 struct Body64
@@ -134,6 +160,10 @@ static_assert(reflect::fieldCount<Body>() == 2);
 static_assert(reflect::fieldCount<Outer>() == 2);
 static_assert(reflect::fieldCount<WrappedBody>() == 2);
 static_assert(reflect::fieldCount<Body64>() == 64);
+static_assert(reflect::fieldCount<OptionalBody>() == 2);
+static_assert(reflect::fieldCount<MoveBody>() == 2);
+static_assert(reflect::fieldCount<ConstFields>() == 2);
+static_assert(reflect::fieldCount<VolatileFields>() == 2);
 
 static_assert(std::same_as<reflect::FieldType<0, Body>, int>);
 static_assert(std::same_as<reflect::FieldType<1, Body>, std::string>);
@@ -141,16 +171,29 @@ static_assert(std::same_as<reflect::FieldType<0, Outer>, Nested>);
 static_assert(std::same_as<reflect::FieldType<0, WrappedBody>, Wrapper<0>>);
 static_assert(std::same_as<reflect::FieldType<1, WrappedBody>, Wrapper<1>>);
 static_assert(std::same_as<reflect::FieldType<63, Body64>, int>);
+static_assert(std::same_as<reflect::FieldType<0, const Body>, int>);
+static_assert(std::same_as<reflect::FieldType<0, Body&>, int>);
+static_assert(std::same_as<reflect::FieldType<1, OptionalBody>, std::optional<int>>);
+static_assert(std::same_as<reflect::FieldType<0, ConstFields>, int>);
+static_assert(std::same_as<reflect::FieldType<1, ConstFields>, std::string>);
+static_assert(std::same_as<reflect::FieldType<0, VolatileFields>, int>);
 
 static_assert(std::same_as<decltype(reflect::get<0>(std::declval<Body&>())), int&>);
 static_assert(std::same_as<decltype(reflect::get<0>(std::declval<const Body&>())), const int&>);
 static_assert(std::same_as<decltype(reflect::get<0>(std::declval<Body&&>())), int&&>);
 static_assert(std::same_as<decltype(reflect::get<0>(std::declval<const Body&&>())), const int&&>);
 static_assert(std::same_as<decltype(reflect::get<1>(std::declval<Body&>())), std::string&>);
+static_assert(std::same_as<decltype(reflect::get<1>(std::declval<const Body&&>())), const std::string&&>);
+static_assert(std::same_as<decltype(reflect::get<0>(std::declval<MoveBody&>())), std::unique_ptr<int>&>);
+static_assert(std::same_as<decltype(reflect::get<0>(std::declval<MoveBody&&>())), std::unique_ptr<int>&&>);
+static_assert(std::same_as<decltype(reflect::get<0>(std::declval<ConstFields&>())), const int&>);
+static_assert(std::same_as<decltype(reflect::get<1>(std::declval<ConstFields&>())), const std::string&>);
+static_assert(std::same_as<decltype(reflect::get<0>(std::declval<VolatileFields&>())), volatile int&>);
 
 static_assert(noexcept(reflect::fieldCount<Body>()));
 static_assert(noexcept(reflect::get<0>(std::declval<Body&>())));
 static_assert(noexcept(reflect::forEachField<Body>([](auto) noexcept {})));
+static_assert(std::same_as<decltype(reflect::forEachField<Body>([](auto) noexcept {})), void>);
 
 constexpr auto bodyIndices = []
 {
@@ -183,13 +226,29 @@ constexpr int lastField64 = []
 }();
 static_assert(lastField64 == 63);
 
-constexpr std::size_t lastIndex64 = []
+constexpr bool body64Coverage = []
 {
-    std::size_t last = 0;
-    reflect::forEachField<Body64>([&](auto index) { last = decltype(index)::value; });
-    return last;
+    Body64      body {};
+    bool        okay     = true;
+    std::size_t expected = 0;
+    reflect::forEachField<Body64>(
+        [&](auto index)
+        {
+            constexpr auto current      = decltype(index)::value;
+            okay                        = okay and current == expected;
+            okay                        = okay and std::same_as<reflect::FieldType<current, Body64>, int>;
+            reflect::get<current>(body) = static_cast<int>(current);
+            ++expected;
+        });
+    reflect::forEachField<Body64>(
+        [&](auto index)
+        {
+            constexpr auto current = decltype(index)::value;
+            okay                   = okay and reflect::get<current>(body) == static_cast<int>(current);
+        });
+    return okay and expected == 64;
 }();
-static_assert(lastIndex64 == 63);
+static_assert(body64Coverage);
 
 void testAccess()
 {
@@ -205,6 +264,28 @@ void testAccess()
 
     std::string moved = reflect::get<1>(std::move(body));
     check(moved == "hello!", "get forwards an rvalue field");
+}
+
+void testConstFields()
+{
+    ConstFields body {.number = 42, .text = "const"};
+    check(reflect::get<0>(body) == 42, "get reads a const int field");
+    check(reflect::get<1>(body) == "const", "get reads a const string field");
+}
+
+void testOptionalField()
+{
+    OptionalBody body {.id = 1, .maybe = 5};
+    auto&        maybe = reflect::get<1>(body);
+    check(maybe.has_value() and *maybe == 5, "get accesses a std::optional field");
+}
+
+void testMoveOnly()
+{
+    MoveBody body {.owned = std::make_unique<int>(5), .tag = 7};
+    auto     owned = reflect::get<0>(std::move(body));
+    check(owned != nullptr and *owned == 5, "get moves a move-only field");
+    check(reflect::get<1>(body) == 7, "get leaves an unrelated field intact");
 }
 
 void testForEach()
@@ -233,6 +314,9 @@ void testForEach()
 int main()
 {
     testAccess();
+    testConstFields();
+    testOptionalField();
+    testMoveOnly();
     testForEach();
     if (failures() != 0)
     {
