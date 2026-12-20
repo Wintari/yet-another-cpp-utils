@@ -56,6 +56,12 @@ template <class ValueT>
 concept AcceptsPlainAndThen = requires(ValueT x) { x.andThen([](int v) { return v; }); };
 
 static_assert(not AcceptsVoidMap<yautils::Expected<int, std::string>>);
+
+template <class CandidateT>
+concept AcceptsMapReturningExpected =
+    requires(CandidateT value) { value.map([](int&) { return yautils::Expected<int, std::string>(1); }); };
+
+static_assert(not AcceptsMapReturningExpected<yautils::Expected<int, std::string>>);
 static_assert(not AcceptsPlainAndThen<yautils::Expected<int, std::string>>);
 static_assert(requires(yautils::Expected<int, std::string> x) {
                   x.andThen([](int v) { return yautils::Expected<int, std::string>(v); });
@@ -76,6 +82,8 @@ static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().andT
     [](int value) { return yautils::Expected<int, std::string>(value); })));
 static_assert(noexcept(std::declval<yautils::Expected<void, int>&>().value()));
 static_assert(noexcept(std::declval<yautils::Expected<void, int>&>().map([] { return 1; })));
+static_assert(std::same_as<decltype(*std::declval<yautils::Expected<int, std::string>&&>()), int&&>);
+static_assert(std::same_as<decltype(*std::declval<const yautils::Expected<int, std::string>&&>()), const int&&>);
 
 void testValueState()
 {
@@ -99,6 +107,14 @@ void testValueState()
     yautils::Expected<std::string, int> moved(std::string("hello"));
     std::string                         taken = std::move(moved).value();
     check(taken == "hello", "rvalue value() moves the value");
+
+    yautils::Expected<std::string, int> star(std::string("star"));
+    std::string                         starValue = *std::move(star);
+    check(starValue == "star", "rvalue operator* moves the value");
+
+    const yautils::Expected<std::string, int> constStar(std::string("const star"));
+    std::string                               constStarValue = *std::move(constStar);
+    check(constStarValue == "const star", "const rvalue operator* works");
 
     check(e.valueOr(99) == 8, "valueOr returns the stored value");
     check(e.errorOr(std::string("fallback")) == "fallback", "errorOr on a value returns fallback");
@@ -187,6 +203,14 @@ void testVoidSpecialization()
     check(not recovered.hasValue() and recovered.error() == 10, "void Expected orElse invokes callback on error");
     auto kept = ok.orElse([](int) { return yautils::Expected<void, int>(); });
     check(kept.hasValue(), "void Expected orElse keeps success");
+
+    auto changedError =
+        error.orElse([](int) { return yautils::Expected<void, std::string>(yautils::unexpect, "recovered"); });
+    check(not changedError.hasValue() and changedError.error() == "recovered",
+          "void Expected orElse can change the error type");
+
+    auto changedOnSuccess = ok.orElse([](int) { return yautils::Expected<void, std::string>(yautils::unexpect, "x"); });
+    check(changedOnSuccess.hasValue(), "void Expected orElse keeps success for a new error type");
 }
 
 void testMap()
@@ -210,6 +234,11 @@ void testMap()
     auto moveMapped =
         yautils::Expected<MoveOnly, int>(std::in_place, 4).map([](MoveOnly item) { return item.value * 2; });
     check(moveMapped.value() == 8, "map can move a move-only value");
+
+    static const std::string            referencedText("hello");
+    yautils::Expected<std::string, int> text(std::string("hello"));
+    auto referenced = text.map([](const std::string&) -> const std::string& { return referencedText; });
+    check(referenced.hasValue() and referenced.value() == "hello", "map copies a reference-returning callback result");
 }
 
 void testMapError()
@@ -225,6 +254,11 @@ void testMapError()
     auto rvalue       = yautils::Expected<int, std::string>(yautils::unexpect, std::string("abc"));
     auto rvalueMapped = std::move(rvalue).mapError([](const std::string& text) { return text.size(); });
     check(not rvalueMapped.hasValue() and rvalueMapped.error() == 3, "mapError works on an rvalue error");
+
+    static const std::string mappedText("mapped error");
+    auto referencedError = error.mapError([&](const std::string&) -> const std::string& { return mappedText; });
+    check(not referencedError.hasValue() and referencedError.error() == "mapped error",
+          "mapError copies a reference-returning callback result");
 }
 
 void testAndThen()

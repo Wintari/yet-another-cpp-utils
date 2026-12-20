@@ -2,7 +2,7 @@
 
 ## 1. Library integration
 
-- [x] 1.1 Add `cpp_utils_declare_library(expected)` to `cmake/libraries.cmake` and wire `libs/expected/CMakeLists.txt` with `cpp_utils_library`, `cpp_utils_add_test` and `cpp_utils_install`; verified CMake configure creates target `cpp_utils::expected`.
+- [x] 1.1 Add `cpp_utils_declare_library(expected)` directly in the root `CMakeLists.txt` and wire `libs/expected/CMakeLists.txt` with `cpp_utils_library`, `cpp_utils_add_test` and `cpp_utils_install`; verified CMake configure creates target `cpp_utils::expected`.
 - [x] 1.2 Create `libs/expected/include/yautils/expected.hpp` in namespace `yautils`; verified an include compiles as part of the C++20 test target.
 
 ## 2. Core API
@@ -24,3 +24,13 @@
 
 - [x] 4.1 Run the full clang64 check set: configure with compile commands, build, ctest, clang-format dry run, clang-tidy, `python run_cppcheck.py --build-dir build`, and `openspec validate --all`; fix findings.
 - [x] 4.2 Review `git diff` against the spec and design, confirm only intended files changed, commit on `add-expected`, push it, open a PR for user review (do not merge).
+
+## 5. Review fixes and CMake layout
+
+- [x] 5.1 Fix rvalue-qualified `operator*` (both overloads) to move from storage after the precondition check; add rvalue operator* regression tests.
+- [x] 5.2 Remove the excessive `ExpectedErrorConstructible` requirement from all four `Expected<void, ErrorT>::orElse` overloads; add an error-type-changing void orElse test.
+- [x] 5.3 Make `map`/`mapError` accept reference-returning callbacks by decaying the callback result; strengthen result constraints with constructibility checks and add compile-time coverage.
+- [x] 5.4 Make `Expected<void, ErrorT>::operator*` enforce its precondition; fix the errorOr fallback template-parameter name and the remaining template-placeholder mention in README.
+- [x] 5.5 Move `cpp_utils_declare_library(expected)` into the root `CMakeLists.txt`, remove `cmake/libraries.cmake`, and use lowercase CMake package/module filenames (`cpp_utils.cmake`, `cpp_utils-config.cmake.in`, `cpp_utils-targets.cmake`); verify install + find_package.
+- [x] 5.6 Record the spec -> test -> code workflow explicitly in AGENTS.md, OpenSpec config and README.
+- [x] 5.7 Re-run the full check set, commit and push to PR #1, then request a subagent re-review.

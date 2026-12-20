@@ -27,7 +27,8 @@ if (result.hasValue()) { /* *result, result.value() */ }
 
 ## Ограничения
 
-- Нет сравнений, hash, конвертации из `Expected<OtherValueT, OtherErrorT>`, поддержки ссылок и C++23 `std::expected` паритета.
+- Нет сравнений, hash, `Expected<ValueT&, ErrorT>`, конвертации из `Expected<OtherValueT, OtherErrorT>` и полного C++23 `std::expected` паритета.
+- `map`/`mapError` принимают callback, возвращающий объект или ссылку на объект: результат копируется/перемещается в `Expected`. Callback, возвращающий `void`, не поддерживается.
 - Хранение — `std::variant<ValueT, ErrorT>` (для `void` — `std::variant<std::monostate, ErrorT>`).
 - Если конструктор ValueT/ErrorT или callback пытается бросить исключение, оно превращается в `std::terminate` (исключения запрещены политикой проекта).
 

@@ -4,7 +4,7 @@
 
 ## Как добавить библиотеку `<name>`
 
-1. Объяви её в `cmake/libraries.cmake`: `cpp_utils_declare_library(<name> [REQUIRES ...])`.
+1. Объяви её в корневом `CMakeLists.txt`: `cpp_utils_declare_library(<name> [REQUIRES ...])`.
 2. Создай `libs/<name>/CMakeLists.txt`:
 
    ```cmake

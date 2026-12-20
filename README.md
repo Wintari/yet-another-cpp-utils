@@ -10,7 +10,11 @@
 
 ## Библиотеки
 
-- [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<T, E>` и `Expected<void, E>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
+- [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
+
+## Процесс
+
+Работаем по схеме **spec → test → code**: сначала фиксируем поведение в OpenSpec-спеке, затем тест, затем реализация. Подробности — `AGENTS.md` и `openspec/`.
 
 ## Цель
 
@@ -19,9 +23,9 @@
 ## Структура
 
 ```text
-cmake/CppUtils.cmake            # declare → resolve → library/test/install helpers
-cmake/libraries.cmake           # декларации библиотек и REQUIRES
-cmake/cpp_utilsConfig.cmake.in  # шаблон пакета для install/find_package
+cmake/cpp_utils.cmake            # declare → resolve → library/test/install helpers
+cmake/cpp_utils-config.cmake.in # шаблон пакета для install/find_package
+CMakeLists.txt                  # cpp_utils_declare_library(...) — декларации библиотек
 libs/expected/                  # первая под-библиотека: include/yautils/expected.hpp
 libs/README.md                  # как добавить под-библиотеку
 openspec/                       # локальный OpenSpec-корень проекта
@@ -29,7 +33,7 @@ openspec/                       # локальный OpenSpec-корень пр�
 
 ## Как добавить библиотеку
 
-1. Добавь `cpp_utils_declare_library(<name> [REQUIRES ...])` в `cmake/libraries.cmake`. Это создаёт option `CPP_UTILS_WITH_<NAME>` (по умолчанию ON).
+1. Добавь строку `cpp_utils_declare_library(<name> [REQUIRES ...])` прямо в корневой `CMakeLists.txt` (после `include(.../cmake/cpp_utils.cmake)`). Это создаёт option `CPP_UTILS_WITH_<NAME>` (по умолчанию ON).
 2. В `libs/<name>/CMakeLists.txt` вызови `cpp_utils_library(<name>)`, `cpp_utils_add_test(...)`, `cpp_utils_install(<name>)`.
 3. Положи заголовки в `libs/<name>/include/yautils/`, тесты — в `libs/<name>/tests/`.
 

@@ -9,7 +9,9 @@ context: |
   This repository is one independent pet project; code and its specs live together.
   Capability names are local to this project and kebab-case.
   Change ids are kebab-case <verb>-<object> (for example, add-rate-limit).
-  Layout: libs/<name>/ for sub-libraries; cmake/ for the CppUtils CMake helpers.
+  Layout: libs/<name>/ for sub-libraries; cmake/ for the cpp_utils CMake helpers;
+  declarations of libraries live in the root CMakeLists.txt.
+  Workflow: spec -> test -> code. Fix the spec first, then the test, then the implementation.
   C++ standard: C++20; follow the configs copied from the hub templates/cpp pack.
 skillsScope: project
 
