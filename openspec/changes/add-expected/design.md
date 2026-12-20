@@ -10,7 +10,7 @@
 
 - Один публичный заголовок `include/yautils/expected.hpp` с namespace `yautils`.
 - Минимальный набор: `Expected<ValueT, ErrorT>`, `Expected<void, ErrorT>`, `Unexpected<ErrorT>`, доступ, `valueOr`/`errorOr`, `emplace`, `swap`, `map`, `mapError`, `andThen`, `orElse`.
-- C++20-концепты вместо `enable_if`; все операции noexcept; сборка с `-fno-exceptions`. Концепты результата дополнительно требуют конструируемости `Expected` и исключают `Expected`/`Unexpected` как value-результат `map`.
+- C++20-концепты вместо `enable_if`; все операции noexcept; сборка с `-fno-exceptions`. Концепты результата проверяют конструируемость только для reference-returning callback (prvalue `Expected` допускается за счёт guaranteed copy elision); `map`/`mapError` исключают `Expected`/`Unexpected`/`UnexpectTag`/`std::in_place_t` как value-результат.
 - `map`/`mapError` поддерживают callback, возвращающий ссылку: результат приводится к value-типу и копируется/перемещается. Callback с `void`-результатом не поддерживается.
 - Стиль имён: camelCase для функций и переменных, CamelCase для типов; snake_case запрещён.
 

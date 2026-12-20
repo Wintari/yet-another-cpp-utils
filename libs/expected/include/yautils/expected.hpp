@@ -30,20 +30,23 @@ inline constexpr bool isExpected = false;
 template <class ValueT, class ErrorT>
 inline constexpr bool isExpected<Expected<ValueT, ErrorT>> = true;
 
+template <class ResultT>
+concept ExpectedResultConstructible =
+    isExpected<std::remove_cvref_t<ResultT>> and
+    (not std::is_reference_v<ResultT> or std::constructible_from<std::remove_cvref_t<ResultT>, ResultT>);
+
 template <class ValueT>
 concept ValueObject =
     std::is_object_v<std::remove_cvref_t<ValueT>> and not std::is_array_v<std::remove_cvref_t<ValueT>>;
 
 template <class ResultT, class SourceT>
 concept ExpectedErrorConstructible =
-    isExpected<std::remove_cvref_t<ResultT>> and std::constructible_from<std::remove_cvref_t<ResultT>, ResultT> and
-    requires { typename std::remove_cvref_t<ResultT>::ErrorType; } and
+    ExpectedResultConstructible<ResultT> and requires { typename std::remove_cvref_t<ResultT>::ErrorType; } and
     std::constructible_from<typename std::remove_cvref_t<ResultT>::ErrorType, SourceT>;
 
 template <class ResultT, class SourceT>
 concept ExpectedValueConstructible =
-    isExpected<std::remove_cvref_t<ResultT>> and std::constructible_from<std::remove_cvref_t<ResultT>, ResultT> and
-    requires { typename std::remove_cvref_t<ResultT>::ValueType; } and
+    ExpectedResultConstructible<ResultT> and requires { typename std::remove_cvref_t<ResultT>::ValueType; } and
     std::constructible_from<typename std::remove_cvref_t<ResultT>::ValueType, SourceT>;
 }  // namespace detail
 
@@ -88,14 +91,12 @@ inline constexpr bool isUnexpected = false;
 template <class ErrorT>
 inline constexpr bool isUnexpected<Unexpected<ErrorT>> = true;
 
-template <class ResultT>
-concept ExpectedResultConstructible =
-    isExpected<std::remove_cvref_t<ResultT>> and std::constructible_from<std::remove_cvref_t<ResultT>, ResultT>;
-
 template <class ValueT>
 concept MappedValue =
     ValueObject<ValueT> and not isExpected<std::remove_cvref_t<ValueT>> and
-    not isUnexpected<std::remove_cvref_t<ValueT>> and std::constructible_from<std::remove_cvref_t<ValueT>, ValueT>;
+    not isUnexpected<std::remove_cvref_t<ValueT>> and not std::same_as<std::remove_cvref_t<ValueT>, UnexpectTag> and
+    not std::same_as<std::remove_cvref_t<ValueT>, std::in_place_t> and
+    std::constructible_from<std::remove_cvref_t<ValueT>, ValueT>;
 }  // namespace detail
 
 template <class ErrorT>
@@ -775,7 +776,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ErrorT&> and
-             detail::ExpectedResultConstructible<std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&>>> and
+             detail::ExpectedResultConstructible<std::invoke_result_t<FuncT, ErrorT&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&>>>
     constexpr auto orElse(FuncT&& f) & noexcept
     {
@@ -789,7 +790,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&> and
-             detail::ExpectedResultConstructible<std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&>>> and
+             detail::ExpectedResultConstructible<std::invoke_result_t<FuncT, const ErrorT&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&>>>
     constexpr auto orElse(FuncT&& f) const& noexcept
     {
@@ -803,7 +804,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ErrorT&&> and
-             detail::ExpectedResultConstructible<std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&&>>> and
+             detail::ExpectedResultConstructible<std::invoke_result_t<FuncT, ErrorT&&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&&>>>
     constexpr auto orElse(FuncT&& f) && noexcept
     {
@@ -817,7 +818,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&&> and
-             detail::ExpectedResultConstructible<std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&&>>> and
+             detail::ExpectedResultConstructible<std::invoke_result_t<FuncT, const ErrorT&&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&&>>>
     constexpr auto orElse(FuncT&& f) const&& noexcept
     {

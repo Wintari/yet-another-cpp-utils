@@ -34,3 +34,8 @@
 - [x] 5.5 Move `cpp_utils_declare_library(expected)` into the root `CMakeLists.txt`, remove `cmake/libraries.cmake`, and use lowercase CMake package/module filenames (`cpp_utils.cmake`, `cpp_utils-config.cmake.in`, `cpp_utils-targets.cmake`); verify install + find_package.
 - [x] 5.6 Record the spec -> test -> code workflow explicitly in AGENTS.md, OpenSpec config and README.
 - [x] 5.7 Re-run the full check set, commit and push to PR #1, then request a subagent re-review.
+
+## 6. Re-review fixes
+
+- [x] 6.1 Make the result constructibility check reference-only (`ExpectedResultConstructible`), so prvalue `Expected<Immobile, int>` works for andThen/orElse; pass raw `invoke_result_t` to void orElse constraints; exclude `UnexpectTag`/`std::in_place_t` from `MappedValue`; add compile-time regression concepts.
+- [x] 6.2 Re-run full checks, commit and push to PR #1, request subagent re-review.

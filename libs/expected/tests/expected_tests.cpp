@@ -41,6 +41,17 @@ struct MoveOnly
     ~MoveOnly()                          = default;
 };
 
+struct Immobile
+{
+    Immobile() = default;
+    explicit Immobile(int value) { (void)value; }
+    Immobile(const Immobile&)            = delete;
+    Immobile(Immobile&&)                 = delete;
+    Immobile& operator=(const Immobile&) = delete;
+    Immobile& operator=(Immobile&&)      = delete;
+    ~Immobile()                          = default;
+};
+
 static_assert(std::convertible_to<int, yautils::Expected<int, std::string>>);
 static_assert(not std::constructible_from<yautils::Expected<int, std::string>, std::string>);
 static_assert(std::constructible_from<yautils::Expected<int, std::string>, std::in_place_t, int>);
@@ -62,6 +73,75 @@ concept AcceptsMapReturningExpected =
     requires(CandidateT value) { value.map([](int&) { return yautils::Expected<int, std::string>(1); }); };
 
 static_assert(not AcceptsMapReturningExpected<yautils::Expected<int, std::string>>);
+
+template <class CandidateT>
+concept AcceptsMapUnexpectTag = requires(CandidateT value) { value.map([](int&) { return yautils::unexpect; }); };
+
+template <class CandidateT>
+concept AcceptsMapInPlace = requires(CandidateT value) { value.map([](int&) { return std::in_place; }); };
+
+static_assert(not AcceptsMapUnexpectTag<yautils::Expected<int, std::string>>);
+static_assert(not AcceptsMapInPlace<yautils::Expected<int, std::string>>);
+
+using ImmobileExpected = yautils::Expected<Immobile, int>;
+ImmobileExpected makeImmobile()
+{
+    return ImmobileExpected(std::in_place, 42);
+}
+
+template <class CandidateT>
+concept AcceptsAndThenImmobile = requires(CandidateT value) { value.andThen([](int) { return makeImmobile(); }); };
+
+template <class CandidateT>
+concept AcceptsOrElseImmobile = requires(CandidateT value) { value.orElse([](int&) { return makeImmobile(); }); };
+
+static_assert(AcceptsAndThenImmobile<yautils::Expected<int, int>>);
+static_assert(AcceptsOrElseImmobile<yautils::Expected<int, int>>);
+
+using ReferenceExpected = yautils::Expected<Immobile, int>;
+
+template <class CandidateT>
+concept AcceptsVoidOrElseReference = requires(CandidateT value) {
+                                         value.orElse([](int&) -> ReferenceExpected &
+                                                                      {
+                                                                          static ReferenceExpected expected;
+                                                                          return expected;
+                                                                      });
+                                     };
+
+template <class CandidateT>
+concept AcceptsVoidOrElseReferenceConst = requires(const CandidateT& value) {
+                                              value.orElse([](const int&) -> ReferenceExpected &
+                                                                                 {
+                                                                                     static ReferenceExpected expected;
+                                                                                     return expected;
+                                                                                 });
+                                          };
+
+template <class CandidateT>
+concept AcceptsVoidOrElseReferenceRvalue =
+    requires(CandidateT&& value) {
+        std::move(value).orElse([](const int&) -> ReferenceExpected &
+                                                      {
+                                                          static ReferenceExpected expected;
+                                                          return expected;
+                                                      });
+    };
+
+template <class CandidateT>
+concept AcceptsVoidOrElseReferenceConstRvalue =
+    requires(const CandidateT&& value) {
+        std::move(value).orElse([](const int&) -> ReferenceExpected &
+                                                      {
+                                                          static ReferenceExpected expected;
+                                                          return expected;
+                                                      });
+    };
+
+static_assert(not AcceptsVoidOrElseReference<yautils::Expected<void, int>>);
+static_assert(not AcceptsVoidOrElseReferenceConst<yautils::Expected<void, int>>);
+static_assert(not AcceptsVoidOrElseReferenceRvalue<yautils::Expected<void, int>>);
+static_assert(not AcceptsVoidOrElseReferenceConstRvalue<yautils::Expected<void, int>>);
 static_assert(not AcceptsPlainAndThen<yautils::Expected<int, std::string>>);
 static_assert(requires(yautils::Expected<int, std::string> x) {
                   x.andThen([](int v) { return yautils::Expected<int, std::string>(v); });
