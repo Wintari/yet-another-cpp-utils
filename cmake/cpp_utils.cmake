@@ -184,20 +184,20 @@ function(cpp_utils_install_package)
   endif()
   include(CMakePackageConfigHelpers)
   set(_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/cpp_utils")
-  install(EXPORT cpp_utilsTargets NAMESPACE cpp_utils:: DESTINATION "${_cmake_dir}")
+  install(EXPORT cpp_utilsTargets NAMESPACE cpp_utils:: FILE cpp_utils-targets.cmake DESTINATION "${_cmake_dir}")
   configure_package_config_file(
-    "${CPP_UTILS_CMAKE_DIR}/cpp_utilsConfig.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utilsConfig.cmake"
+    "${CPP_UTILS_CMAKE_DIR}/cpp_utils-config.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utils-config.cmake"
     INSTALL_DESTINATION "${_cmake_dir}"
   )
   write_basic_package_version_file(
-    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utilsConfigVersion.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utils-config-version.cmake"
     VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion
   )
   install(FILES
-    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utilsConfig.cmake"
-    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utilsConfigVersion.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utils-config.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/cpp_utils-config-version.cmake"
     DESTINATION "${_cmake_dir}"
   )
 endfunction()

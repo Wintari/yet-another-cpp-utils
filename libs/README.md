@@ -1,10 +1,10 @@
 # libs
 
-Здесь будут под-библиотеки `cpp_utils`. Конкретные библиотеки появляются по мере отдельных решений; сейчас каталог пуст.
+Под-библиотеки `cpp_utils` в namespace `yautils`. Сейчас есть `expected/`.
 
 ## Как добавить библиотеку `<name>`
 
-1. Объяви её в `cmake/libraries.cmake`: `cpp_utils_declare_library(<name> [REQUIRES ...])`.
+1. Объяви её в корневом `CMakeLists.txt`: `cpp_utils_declare_library(<name> [REQUIRES ...])`.
 2. Создай `libs/<name>/CMakeLists.txt`:
 
    ```cmake
@@ -13,7 +13,9 @@
    cpp_utils_install(<name>)
    ```
 
-3. Заголовки — в `libs/<name>/include/cpp_utils/`.
+3. Заголовки — в `libs/<name>/include/yautils/`.
 4. Тесты — в `libs/<name>/tests/`.
 
 `cpp_utils_library` создаёт `cpp_utils::<name>`, подключает `cxx_std_20`, include-пути и зависимости из `REQUIRES`. Для компилируемой библиотеки добавь `TYPE STATIC`/`SHARED` и `SOURCES ...`.
+
+Имена в коде: camelCase для функций/переменных, CamelCase для типов; snake_case запрещён; шаблонные параметры — значащие (`ValueT`, `ErrorT`, не `T`/`E`). Логические операторы — `and`, `or`, `not`; `&&` только для rvalue-ссылок. Исключения запрещены: API должен быть noexcept, при необходимости добавляй `-fno-exceptions` через INTERFACE target, как у `expected`.
