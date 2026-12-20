@@ -1,0 +1,8 @@
+# Project-specific cppcheck suppressions.
+# Format: [file:line]:<id>[:<symbolName>]
+# Examples:
+#   src/legacy.cpp:missingIncludeSystem
+#   src/legacy.cpp:unusedFunction:legacy_helper
+# Add a suppression only with a short reason in the PR; prefer fixing the finding.
+
+# No project-specific suppressions in the base template yet.

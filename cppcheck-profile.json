@@ -1,0 +1,9 @@
+{
+  "std": "c++20",
+  "enable": "warning,style,performance,portability",
+  "suppressions": "cppcheck-suppressions.txt",
+  "template": "{file}:{line}:{severity}:{id}:{message}",
+  "checkLevel": "normal",
+  "inconclusive": false,
+  "extraArgs": []
+}

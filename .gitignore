@@ -1,0 +1,15 @@
+# Build output
+build/
+build-*/
+out/
+compile_commands.json
+.cache/
+
+# CMake user presets
+CMakeUserPresets.json
+
+# Editors/OS
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
