@@ -8,7 +8,7 @@
 
 ### Requirement: Field count
 
-`yautils::reflect::fieldCount<Body>()` SHALL be usable in a constant expression and SHALL return the number of direct public non-static data members of `Body` as `std::size_t`. The count SHALL reflect the member declaration order basis (index 0 is the first field).
+`yautils::reflect::fieldCount<Body>()` SHALL be usable in a constant expression and, for a supported aggregate, SHALL return the number of direct public non-static data members of `Body` as `std::size_t`. The count SHALL reflect the member declaration order basis (index 0 is the first field).
 
 #### Scenario: Aggregate count
 - **WHEN** `Body` is a simple aggregate with two data members
@@ -60,7 +60,7 @@
 
 ### Requirement: Supported aggregates and field limit
 
-The library MUST support simple aggregates with public non-static data members and `0..64` direct fields, and MUST reject a field index outside that range at compile time. Aggregates with base classes, non-public members, or more than 64 direct fields are outside the supported contract.
+A supported aggregate SHALL be a non-union class aggregate with `0..64` direct public non-static data members, no base classes, no bit-fields and no direct array or reference fields. The library MUST reject field indices outside `0..fieldCount<Body>() - 1` and MUST diagnose any other aggregate shape at compile time rather than returning a field count.
 
 #### Scenario: Maximum supported field count
 - **WHEN** `Body` is a simple aggregate with exactly 64 fields
@@ -74,10 +74,18 @@ The library MUST support simple aggregates with public non-static data members a
 - **WHEN** a program uses the reflection interface on an aggregate with more than 64 direct fields
 - **THEN** the program is ill-formed with a compile-time diagnostic
 
-### Requirement: Compile-time and exception-free operation
+#### Scenario: Unsupported aggregate shape
+- **WHEN** reflection is used on a union, an aggregate with a base class, a non-public data member, a direct array or reference field, or a bit-field
+- **THEN** the program is ill-formed with a compile-time diagnostic and no field count is returned
 
-All operations provided by the reflection interface SHALL be `noexcept` and usable in constant expressions. The API SHALL NOT require runtime storage, RTTI, `source_location` or compiler-specific type names.
+### Requirement: Compile-time, noexcept and no-RTTI operation
+
+All operations provided by the reflection interface SHALL be `noexcept` and usable in constant expressions. The library MUST compile and be usable with `-fno-exceptions` and `-fno-rtti`, and MUST NOT depend on RTTI, `source_location` or compiler-specific type names.
 
 #### Scenario: Constant evaluation and noexcept
 - **WHEN** `fieldCount`, `get` and `forEachField` are used in `static_assert`/`constexpr` contexts or checked with `noexcept`
 - **THEN** they are valid constant expressions and are declared `noexcept`
+
+#### Scenario: No RTTI
+- **WHEN** the reflect target and its tests are built with `-fno-exceptions -fno-rtti`
+- **THEN** the build and tests succeed without RTTI

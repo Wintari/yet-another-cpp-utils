@@ -2,6 +2,8 @@
 #define YautilsReflectHpp
 
 #include <cstddef>
+#include <exception>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -13,7 +15,10 @@ struct AnyValue
 {
     template <class TargetT>
     // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor): aggregate probing needs implicit conversion
-    constexpr operator TargetT() const noexcept;
+    constexpr operator TargetT() const noexcept
+    {
+        std::terminate();
+    }
 };
 
 template <class BodyT, class... ArgsT>
@@ -23,22 +28,15 @@ consteval std::size_t fieldCountImpl() noexcept
     {
         return sizeof...(ArgsT);
     }
+    else if constexpr (sizeof...(ArgsT) >= 64)
+    {
+        static_assert(sizeof...(ArgsT) < 64,
+                      "yautils::reflect requires a supported simple aggregate with at most 64 fields");
+        return 0;
+    }
     else
     {
         return fieldCountImpl<BodyT, ArgsT..., AnyValue>();
-    }
-}
-
-template <std::size_t Index, class FirstT, class... RestT>
-constexpr decltype(auto) selectField(FirstT&& first, RestT&&... rest) noexcept
-{
-    if constexpr (Index == 0)
-    {
-        return std::forward<FirstT>(first);
-    }
-    else
-    {
-        return selectField<Index - 1>(std::forward<RestT>(rest)...);
     }
 }
 
@@ -48,7 +46,7 @@ struct FieldSelector
     template <class... FieldsT>
     constexpr decltype(auto) operator()(FieldsT&&... fields) const noexcept
     {
-        return selectField<Index>(std::forward<FieldsT>(fields)...);
+        return std::get<Index>(std::forward_as_tuple(std::forward<FieldsT>(fields)...));
     }
 };
 
@@ -523,6 +521,19 @@ constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_u
 }
 
 // clang-format on
+
+struct FieldCountProbe
+{
+    template <class... FieldsT>
+    constexpr void operator()(FieldsT&&... fields) const noexcept
+    {
+        (static_cast<void>(std::forward<FieldsT>(fields)), ...);
+    }
+};
+
+template <class BodyT, std::size_t Count>
+concept FieldsBindable =
+    requires(BodyT& body) { visitFields(FieldCountProbe {}, body, std::integral_constant<std::size_t, Count> {}); };
 }  // namespace detail
 
 template <class BodyT>
@@ -532,6 +543,12 @@ template <class BodyT>
     static_assert(std::is_aggregate_v<Body>, "yautils::reflect requires a simple aggregate type");
     constexpr auto count = detail::fieldCountImpl<Body>();
     static_assert(count <= 64, "yautils::reflect supports at most 64 fields");
+    if constexpr (count <= 64)
+    {
+        static_assert(detail::FieldsBindable<Body, count>,
+                      "yautils::reflect requires a supported simple aggregate without base classes, arrays, references "
+                      "or bit-fields");
+    }
     return count;
 }
 
@@ -552,18 +569,18 @@ using FieldType = std::remove_cvref_t<decltype(get<Index>(std::declval<BodyT&>()
 namespace detail
 {
 template <class BodyT, class VisitorT, std::size_t... Indices>
-constexpr void forEachFieldImpl(VisitorT visitor, [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
+constexpr void forEachFieldImpl(VisitorT& visitor, [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
 {
     (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
 }
 }  // namespace detail
 
 template <class BodyT, class VisitorT>
-constexpr void forEachField(VisitorT&& visitor) noexcept
+constexpr void forEachField(VisitorT visitor) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
     static_assert(std::is_aggregate_v<Body>, "yautils::reflect::forEachField requires a simple aggregate type");
-    detail::forEachFieldImpl<Body>(std::forward<VisitorT>(visitor), std::make_index_sequence<fieldCount<Body>()> {});
+    detail::forEachFieldImpl<Body>(visitor, std::make_index_sequence<fieldCount<Body>()> {});
 }
 }  // namespace yautils::reflect
 

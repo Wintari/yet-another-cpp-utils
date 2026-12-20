@@ -32,14 +32,15 @@ yautils::reflect::forEachField<Body>([](auto index) {
 - `get<Index>(body)` — ссылка на поле с сохранением cv/ref-категории `body`.
 - `forEachField<Body>(visitor)` — вызывает `visitor(std::integral_constant<std::size_t, Index>{})` по всем полям в порядке объявления.
 
-Все операции — `noexcept` и пригодны для вычисления на этапе компиляции. `FieldType` — alias; `get` и `forEachField` — `constexpr`.
+Все операции — `noexcept` и пригодны для вычисления на этапе компиляции; target собирается с `-fno-exceptions -fno-rtti`. `FieldType` — alias; `get` и `forEachField` — `constexpr`. `forEachField` принимает visitor по значению и вызывает его как lvalue (rvalue-qualified `operator()` не поддерживается).
 
 ## Ограничения
 
-- Только простой агрегат: public direct data members, без базовых классов.
-- От 0 до 64 полей. Индекс вне диапазона, неагрегат и более 64 полей дают ошибку компиляции.
+- Только не-union простой агрегат: `0..64` public direct data members, без базовых классов, direct-массивов, ссылок и bit-field.
+- Индекс вне диапазона, неагрегат, >64 полей и любая неподдерживаемая форма дают ошибку компиляции; `fieldCount` не возвращает count для таких типов.
+- `const`-поля допустимы: `FieldType` снимает top-level cv, `get` возвращает const-ссылки.
 - Нет имён полей, `typeName`, `enumName`, `offsetOf`, `sizeOf` и указателей на поля.
-- Поля-обёртки должны допускать aggregate-инициализацию; массивы/ссылки/const-поля вне контракта.
+- Поля должны допускать aggregate-инициализацию через пробный тип; экзотические формы диагностируются на этапе компиляции.
 - Вложенные Grouped-типы отражаются отдельно: `FieldType<N, Outer>` — тип вложенного `Body`, а не его поля.
 
-Тесты: `libs/reflect/tests/reflect_tests.cpp`; запускаются через `ctest --test-dir build --output-on-failure`.
+Тесты: `libs/reflect/tests/reflect_tests.cpp`; negative compile-time кейсы — `libs/reflect/tests/compile_fail/`. Запуск: `ctest --test-dir build --output-on-failure`.
