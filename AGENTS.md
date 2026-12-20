@@ -6,7 +6,7 @@
 
 Один независимый пет-проект из хаба yet-another-pet-projects. Код, тесты, спецификации и решения живут вместе, в этом репозитории.
 
-Стек: C++20, CMake ≥3.26. CMake-модуль — `cmake/cpp_utils.cmake`; декларации под-библиотек — в корневом `CMakeLists.txt`; первая библиотека — `libs/expected` (namespace `yautils`).
+Стек: C++20, CMake ≥3.26. CMake-модуль — `cmake/cpp_utils.cmake`; декларации под-библиотек — в корневом `CMakeLists.txt`; библиотеки — `libs/expected` и `libs/reflect` (namespace `yautils`).
 
 Перед работой прочитай `README.md` (особенно раздел `## Checks`), релевантные спеки в `openspec/specs/` и активные changes в `openspec/changes/`.
 

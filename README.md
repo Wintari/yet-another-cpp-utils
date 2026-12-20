@@ -1,6 +1,6 @@
 # yet-another-cpp-utils
 
-> Небольшие C++20-библиотеки и CMake-каркас для них. Первая библиотека — `expected` (`yautils::Expected`).
+> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`) и минимальная рефлексия `reflect`.
 
 | | |
 |---|---|
@@ -11,6 +11,7 @@
 ## Библиотеки
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
+- [`libs/reflect`](libs/reflect/README.md) — `fieldCount`, `FieldType`, `get` и `forEachField` для простых агрегатов до 64 полей.
 
 ## Процесс
 
@@ -26,7 +27,8 @@
 cmake/cpp_utils.cmake            # declare → resolve → library/test/install helpers
 cmake/cpp_utils-config.cmake.in # шаблон пакета для install/find_package
 CMakeLists.txt                  # cpp_utils_declare_library(...) — декларации библиотек
-libs/expected/                  # первая под-библиотека: include/yautils/expected.hpp
+libs/expected/                  # expected: include/yautils/expected.hpp
+libs/reflect/                   # минимальная рефлексия полей: include/yautils/reflect.hpp
 libs/README.md                  # как добавить под-библиотеку
 openspec/                       # локальный OpenSpec-корень проекта
 ```
@@ -47,8 +49,8 @@ openspec/                       # локальный OpenSpec-корень пр�
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expected_tests.cpp
-clang-tidy -p build libs\expected\tests\expected_tests.cpp
+clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expected_tests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflect_tests.cpp
+clang-tidy -p build libs\expected\tests\expected_tests.cpp libs\reflect\tests\reflect_tests.cpp
 python run_cppcheck.py --build-dir build
 openspec validate --all
 ```
