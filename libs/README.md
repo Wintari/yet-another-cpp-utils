@@ -1,6 +1,6 @@
 # libs
 
-Под-библиотеки `cpp_utils` в namespace `yautils`. Сейчас есть `expected/`.
+Под-библиотеки `cpp_utils` в namespace `yautils`. Сейчас есть `expected/` и `reflect/`.
 
 ## Как добавить библиотеку `<name>`
 
