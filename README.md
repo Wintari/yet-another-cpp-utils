@@ -1,6 +1,6 @@
 # yet-another-cpp-utils
 
-> Каркас для небольших C++20-библиотек: CMake-модуль с декларациями, разрешением зависимостей и единообразными helper-вызовами.
+> Небольшие C++20-библиотеки и CMake-каркас для них. Первая библиотека — `expected` (`yautils::Expected`).
 
 | | |
 |---|---|
@@ -8,17 +8,22 @@
 | Статус | `active` |
 | Стек | C++20, CMake ≥3.26 |
 
+## Библиотеки
+
+- [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<T, E>` и `Expected<void, E>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
+
 ## Цель
 
-Подготовить общий дом для небольших независимых C++20-библиотек и CMake-каркаса для них. Сейчас здесь только инфраструктура: конкретные библиотеки появятся отдельными задачами.
+Общий дом для небольших независимых C++20-библиотек и CMake-каркаса. API строится на C++20 concepts, без исключений: все операции noexcept, библиотека компилируется с `-fno-exceptions`, нарушение предусловия вызывает `std::terminate`. Имена: camelCase для функций и переменных, CamelCase для типов; snake_case запрещён.
 
 ## Структура
 
 ```text
 cmake/CppUtils.cmake            # declare → resolve → library/test/install helpers
-cmake/libraries.cmake           # декларации библиотек и REQUIRES (пока пусто)
+cmake/libraries.cmake           # декларации библиотек и REQUIRES
 cmake/cpp_utilsConfig.cmake.in  # шаблон пакета для install/find_package
-libs/                           # место под под-библиотеки (см. libs/README.md)
+libs/expected/                  # первая под-библиотека: include/yautils/expected.hpp
+libs/README.md                  # как добавить под-библиотеку
 openspec/                       # локальный OpenSpec-корень проекта
 ```
 
@@ -26,21 +31,25 @@ openspec/                       # локальный OpenSpec-корень пр�
 
 1. Добавь `cpp_utils_declare_library(<name> [REQUIRES ...])` в `cmake/libraries.cmake`. Это создаёт option `CPP_UTILS_WITH_<NAME>` (по умолчанию ON).
 2. В `libs/<name>/CMakeLists.txt` вызови `cpp_utils_library(<name>)`, `cpp_utils_add_test(...)`, `cpp_utils_install(<name>)`.
-3. Положи заголовки в `libs/<name>/include/cpp_utils/`, тесты — в `libs/<name>/tests/`.
+3. Положи заголовки в `libs/<name>/include/yautils/`, тесты — в `libs/<name>/tests/`.
 
 `cpp_utils_resolve()` включит требуемые зависимости (`REQUIRES`) автоматически, проверит циклы и подключит только включённые подпапки. Подробнее — `libs/README.md`.
 
 ## Checks
 
+Запускать в окружении MSYS2 clang64 (`D:\msys64\clang64.exe`): там в PATH clang++, clangd, clang-format, clang-tidy, CMake и Ninja. DSH LSP использует `D:\msys64\clang64\bin\clangd.exe` — тот же тулчейн.
+
 ```powershell
-cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
+ctest --test-dir build --output-on-failure
+clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expected_tests.cpp
+clang-tidy -p build libs\expected\tests\expected_tests.cpp
+python run_cppcheck.py --build-dir build
 openspec validate --all
 ```
 
-Сборка идёт в окружении MSYS2 clang64: `D:\msys64\clang64.exe` (там в PATH clang++, clangd, clang-format, clang-tidy, CMake и Ninja). DSH LSP использует `D:\msys64\clang64\bin\clangd.exe` — тот же тулчейн.
-
-Пока библиотек и тестов нет, `ctest` запускать не на чем. После добавления первой библиотеки с тестами: `ctest --test-dir build --output-on-failure`, затем `python run_cppcheck.py --build-dir build`; форматирование и clang-tidy — по `.clang-format`/`.clang-tidy` (clang 23.1.8).
+`run_cppcheck.py` требует `cppcheck` (2.23.0) в PATH. Для `python run_cppcheck.py` из PowerShell добавь `C:\Program Files\Cppcheck`, если его ещё нет в PATH.
 
 ## Ссылки
 

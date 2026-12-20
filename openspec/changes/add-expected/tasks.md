@@ -1,0 +1,26 @@
+# Tasks
+
+## 1. Library integration
+
+- [x] 1.1 Add `cpp_utils_declare_library(expected)` to `cmake/libraries.cmake` and wire `libs/expected/CMakeLists.txt` with `cpp_utils_library`, `cpp_utils_add_test` and `cpp_utils_install`; verified CMake configure creates target `cpp_utils::expected`.
+- [x] 1.2 Create `libs/expected/include/yautils/expected.hpp` in namespace `yautils`; verified an include compiles as part of the C++20 test target.
+
+## 2. Core API
+
+- [x] 2.1 Implement `Unexpected<E>`, `UnexpectTag`/`unexpect`, `makeUnexpected`; verified error storage/access in unit tests.
+- [x] 2.2 Implement `Expected<T, E>` state, constrained constructors, observers and accessors (`value`, `error`, `operator*`, `operator->`, `valueOr`, `errorOr`, `emplace`, `swap`); verified value/error state, cv/ref overloads and noexcept contract in tests.
+- [x] 2.3 Implement `map`, `mapError`, `andThen`, `orElse` with C++20 concepts and correct value categories; verified transform, propagation and callback-return constraints in tests.
+- [x] 2.4 Implement `Expected<void, E>` with success/error states, `error()`, `value()` and void monadic operations; verified default success, error construction and callbacks.
+- [x] 2.5 Enforce exception-free contract: no throw expressions, all operations noexcept, `-fno-exceptions` on the expected target, precondition violations call `std::terminate`; verified by build and noexcept static_asserts.
+
+## 3. Tests, naming and docs
+
+- [x] 3.1 Complete `libs/expected/tests/expected_tests.cpp` covering state, access, `Unexpected`, void specialization, monadic operations, compile-time `requires` and noexcept checks; verified `ctest --test-dir build --output-on-failure` passes.
+- [x] 3.2 Document API and limits in `libs/expected/README.md`; update root README/libs README from "no libraries yet" to `expected`; verified links and commands.
+- [x] 3.3 Add `readability-identifier-naming` CheckOptions to `.clang-tidy`, rename all project identifiers from snake_case to camelCase (functions/variables) and CamelCase (types); verified clang-tidy reports no warnings.
+- [x] 3.4 Record MR-only workflow, naming and no-exceptions rules in `AGENTS.md`; ensured the working branch is `add-expected` (never commit to main).
+
+## 4. Verification
+
+- [x] 4.1 Run the full clang64 check set: configure with compile commands, build, ctest, clang-format dry run, clang-tidy, `python run_cppcheck.py --build-dir build`, and `openspec validate --all`; fix findings.
+- [x] 4.2 Review `git diff` against the spec and design, confirm only intended files changed, commit on `add-expected`, push it, open a PR for user review (do not merge).

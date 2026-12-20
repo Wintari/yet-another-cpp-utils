@@ -1,6 +1,6 @@
 # libs
 
-Здесь будут под-библиотеки `cpp_utils`. Конкретные библиотеки появляются по мере отдельных решений; сейчас каталог пуст.
+Под-библиотеки `cpp_utils` в namespace `yautils`. Сейчас есть `expected/`.
 
 ## Как добавить библиотеку `<name>`
 
@@ -13,7 +13,9 @@
    cpp_utils_install(<name>)
    ```
 
-3. Заголовки — в `libs/<name>/include/cpp_utils/`.
+3. Заголовки — в `libs/<name>/include/yautils/`.
 4. Тесты — в `libs/<name>/tests/`.
 
 `cpp_utils_library` создаёт `cpp_utils::<name>`, подключает `cxx_std_20`, include-пути и зависимости из `REQUIRES`. Для компилируемой библиотеки добавь `TYPE STATIC`/`SHARED` и `SOURCES ...`.
+
+Имена в коде: camelCase для функций/переменных, CamelCase для типов; snake_case запрещён. Исключения запрещены: API должен быть noexcept, при необходимости добавляй `-fno-exceptions` через INTERFACE target, как у `expected`.

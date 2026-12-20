@@ -1,0 +1,47 @@
+# Design
+
+## Context
+
+Мотивация — в `proposal.md`, контракт — в `specs/expected/spec.md`. Проект уже задаёт C++20 через `CppUtils.cmake` (`cxx_std_20`), использует clang64 23.1.8 и header-only библиотеки. Нужна первая библиотека в `libs/expected` без внешних зависимостей; исключения в проекте запрещены.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Один публичный заголовок `include/yautils/expected.hpp` с namespace `yautils`.
+- Минимальный набор: `Expected<T, E>`, `Expected<void, E>`, `Unexpected<E>`, доступ, `valueOr`/`errorOr`, `emplace`, `swap`, `map`, `mapError`, `andThen`, `orElse`.
+- C++20-концепты вместо `enable_if`; все операции noexcept; сборка с `-fno-exceptions`.
+- Стиль имён: camelCase для функций и переменных, CamelCase для типов; snake_case запрещён.
+
+**Non-Goals:**
+
+- Полный паритет со `std::expected` C++23, сравнения, hash, allocator-aware API, `T&` и конвертация из `Expected<U, G>`.
+- Поддержка компиляторов без C++20 и ручная реализация хранения через union.
+
+## Decisions
+
+### Хранение и инвариант
+
+`std::variant<T, E>` — простое и корректное хранение; для `Expected<void, E>` — `std::variant<std::monostate, E>`. Индекс 0 означает значение, индекс 1 — ошибку. Ручной union отвергнут ради простоты. При `-fno-exceptions` исключения не могут нарушить инвариант; фатальный путь библиотеки — `std::terminate`.
+
+### Публичный API
+
+Заголовок — `libs/expected/include/yautils/expected.hpp` (namespace `yautils`). `Unexpected<E>` — обёртка с `error()`, `makeUnexpected` выводит тип. `UnexpectTag`/`unexpect` — тег для in-place ошибки (CamelCase для типа, camelCase для значения). `value()` в ошибочном состоянии нарушает предусловие и вызывает `std::terminate`; исключающий класс `BadExpectedAccess` удалён.
+
+Все публичные операции помечены `noexcept`; шаблонный `Expected` и его тест собираются с `-fno-exceptions` (target_compile_options для Clang/GNU). Никаких `throw` в коде нет.
+
+Конструкторы значений и ошибок ограничены `std::constructible_from` и `std::convertible_to`; value-конструктор `explicit(!std::convertible_to<U, T>)`. Шаблонный конструктор не участвует для `Expected`, `Unexpected`, `in_place_t`, `UnexpectTag`. Конструкторы из `Unexpected` — explicit. Имена функций: `hasValue`, `valueOr`, `errorOr`, `mapError`, `andThen`, `orElse`; типы: `Expected`, `Unexpected`, `UnexpectTag`, `ValueObject` и т. п.
+
+### Именование
+
+`clang-format` управляет только форматированием, не именами. Правила добавлены в `.clang-tidy` через `readability-identifier-naming`: верхний CamelCase для типов/алиасов/шаблонных параметров, camelCase для функций, методов, переменных, параметров и членов; допускается namespace в camelCase. Snake_case запрещён.
+
+### CMake
+
+Библиотека объявляется `cpp_utils_declare_library(expected)`, её `CMakeLists.txt` вызывает `cpp_utils_library(expected)`, `cpp_utils_add_test(expected tests/expected_tests.cpp)`, `cpp_utils_install(expected)`. C++ namespace — `yautils`; CMake-хелперы и target остаются с префиксом `cpp_utils` как часть существующего модуля. К `cpp_utils_expected` добавляется `-fno-exceptions` для Clang/GNU.
+
+## Risks / Trade-offs
+
+- Безусловный `noexcept` означает, что исключение из T/E или callback вызывает `std::terminate`; это соответствует политике проекта «исключения запрещены».
+- `std::variant` хранит лишний дискриминант; ручной union отвергнут ради простоты.
+- API уже `std::expected` C++23: нет conversions/comparisons → не обещать полный паритет.

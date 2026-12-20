@@ -5,7 +5,7 @@ context: |
   All artifacts must be written in ru.
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
 
-  Project: yet-another-cpp-utils — C++20 utilities: expected, reflection and small CMake helpers.
+  Project: yet-another-cpp-utils — C++20 utility libraries and CMake helpers.
   This repository is one independent pet project; code and its specs live together.
   Capability names are local to this project and kebab-case.
   Change ids are kebab-case <verb>-<object> (for example, add-rate-limit).

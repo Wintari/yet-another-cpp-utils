@@ -1,0 +1,294 @@
+#include "yautils/expected.hpp"
+
+#include <iostream>
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <utility>
+
+namespace
+{
+int& failures()
+{
+    static int count = 0;
+    return count;
+}
+
+void check(bool condition, const char* what)
+{
+    if (!condition)
+    {
+        std::cerr << "FAIL: " << what << "\n";
+        ++failures();
+    }
+}
+
+struct NoDefault
+{
+    explicit NoDefault(int value) { (void)value; }
+};
+
+struct MoveOnly
+{
+    int value;
+    explicit MoveOnly(int v) : value(v) {}
+    MoveOnly(const MoveOnly&)            = delete;
+    MoveOnly& operator=(const MoveOnly&) = delete;
+    MoveOnly(MoveOnly&&)                 = default;
+    MoveOnly& operator=(MoveOnly&&)      = default;
+    ~MoveOnly()                          = default;
+};
+
+static_assert(std::convertible_to<int, yautils::Expected<int, std::string>>);
+static_assert(!std::constructible_from<yautils::Expected<int, std::string>, std::string>);
+static_assert(std::constructible_from<yautils::Expected<int, std::string>, std::in_place_t, int>);
+static_assert(std::is_default_constructible_v<yautils::Expected<int, std::string>>);
+static_assert(!std::is_default_constructible_v<yautils::Expected<NoDefault, std::string>>);
+static_assert(std::is_move_constructible_v<yautils::Expected<MoveOnly, int>>);
+static_assert(!std::is_copy_constructible_v<yautils::Expected<MoveOnly, int>>);
+static_assert(std::constructible_from<yautils::Expected<int, std::string>, yautils::Unexpected<std::string>>);
+template <class T>
+concept AcceptsVoidMap = requires(T x) { x.map([](int) {}); };
+
+template <class T>
+concept AcceptsPlainAndThen = requires(T x) { x.andThen([](int v) { return v; }); };
+
+static_assert(!AcceptsVoidMap<yautils::Expected<int, std::string>>);
+static_assert(!AcceptsPlainAndThen<yautils::Expected<int, std::string>>);
+static_assert(requires(yautils::Expected<int, std::string> x) {
+                  x.andThen([](int v) { return yautils::Expected<int, std::string>(v); });
+              });
+
+static_assert(std::is_nothrow_default_constructible_v<yautils::Expected<int, std::string>>);
+static_assert(std::is_nothrow_copy_constructible_v<yautils::Expected<int, std::string>>);
+static_assert(std::is_nothrow_move_constructible_v<yautils::Expected<int, std::string>>);
+static_assert(std::is_nothrow_copy_assignable_v<yautils::Expected<int, std::string>>);
+static_assert(std::is_nothrow_move_assignable_v<yautils::Expected<int, std::string>>);
+static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().hasValue()));
+static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().value()));
+static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().error()));
+static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().valueOr(0)));
+static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().emplace(1)));
+static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().map([](int value) { return value + 1; })));
+static_assert(noexcept(std::declval<yautils::Expected<int, std::string>&>().andThen(
+    [](int value) { return yautils::Expected<int, std::string>(value); })));
+static_assert(noexcept(std::declval<yautils::Expected<void, int>&>().value()));
+static_assert(noexcept(std::declval<yautils::Expected<void, int>&>().map([] { return 1; })));
+
+void testValueState()
+{
+    yautils::Expected<int, std::string> e(42);
+    check(e.hasValue(), "value state hasValue");
+    check(static_cast<bool>(e), "value state operator bool");
+    check(e.value() == 42, "value() returns the stored value");
+    check(*e == 42, "operator* returns the stored value");
+    *e = 7;
+    check(e.value() == 7, "operator* is writable");
+    e.value() = 8;
+    check(e.value() == 8, "value() is writable");
+
+    const auto& ce = e;
+    check(ce.value() == 8, "const value() works");
+    check(*ce == 8, "const operator* works");
+
+    yautils::Expected<std::pair<int, int>, std::string> pair(std::pair<int, int> {3, 4});
+    check(pair->first == 3 && pair->second == 4, "operator-> works");
+
+    yautils::Expected<std::string, int> moved(std::string("hello"));
+    std::string                         taken = std::move(moved).value();
+    check(taken == "hello", "rvalue value() moves the value");
+
+    check(e.valueOr(99) == 8, "valueOr returns the stored value");
+    check(e.errorOr(std::string("fallback")) == "fallback", "errorOr on a value returns fallback");
+}
+
+void testErrorState()
+{
+    yautils::Expected<int, std::string> e(yautils::unexpect, "bad");
+    check(!e.hasValue(), "error state hasValue is false");
+    check(!static_cast<bool>(e), "error state operator bool is false");
+    check(e.error() == "bad", "error() returns the stored error");
+    e.error().push_back(static_cast<char>(33));
+    check(e.error() == "bad!", "error() is writable");
+    check(e.valueOr(99) == 99, "valueOr on an error returns fallback");
+
+    const auto& ce = e;
+    check(ce.error() == "bad!", "const error() works");
+
+    e.emplace(11);
+    check(e.hasValue() && e.value() == 11, "emplace changes error to value");
+    check(e.errorOr(std::string("fallback")) == "fallback", "errorOr on a value returns fallback");
+}
+
+void testUnexpected()
+{
+    yautils::Unexpected<std::string> error("oops");
+    check(error.error() == "oops", "Unexpected stores its error");
+    static_assert(std::same_as<decltype(yautils::makeUnexpected(std::string("x"))), yautils::Unexpected<std::string>>);
+
+    auto made = yautils::makeUnexpected(std::string("bad"));
+    check(made.error() == "bad", "makeUnexpected stores the error");
+
+    yautils::Expected<int, std::string> e(made);
+    check(!e.hasValue() && e.error() == "bad", "Expected can be constructed from Unexpected");
+
+    yautils::Expected<int, std::string> fromRvalue(yautils::Unexpected<std::string> {"rvalue"});
+    check(fromRvalue.error() == "rvalue", "Expected can be constructed from Unexpected rvalue");
+
+    yautils::Unexpected<int> number(5);
+    number.error() = 6;
+    check(number.error() == 6, "Unexpected error() is writable");
+}
+
+void testInPlace()
+{
+    yautils::Expected<std::string, int> value(std::in_place, 3, static_cast<char>(120));
+    check(value.hasValue() && value.value() == "xxx", "in_place builds the value");
+
+    yautils::Expected<std::string, int> error(yautils::unexpect, 7);
+    check(!error.hasValue() && error.error() == 7, "unexpect builds the error");
+
+    yautils::Expected<int, int> sameType(5);
+    yautils::Expected<int, int> sameTypeError(yautils::unexpect, 9);
+    check(sameType.value() == 5 && sameTypeError.error() == 9, "T and E may be the same type");
+}
+
+void testVoidSpecialization()
+{
+    yautils::Expected<void, int> ok;
+    check(ok.hasValue(), "default void Expected is a success");
+    ok.value();
+    yautils::Expected<void, int> okInPlace(std::in_place);
+    check(okInPlace.hasValue(), "in_place void Expected is a success");
+    okInPlace.emplace();
+    check(okInPlace.hasValue(), "emplace keeps void Expected successful");
+
+    yautils::Expected<void, int> error(yautils::unexpect, 9);
+    check(!error.hasValue() && error.error() == 9, "void Expected can store an error");
+
+    auto mapped = ok.map([] { return 4; });
+    check(mapped.hasValue() && mapped.value() == 4, "void Expected map invokes callback");
+    auto mappedError = error.map([] { return 4; });
+    check(!mappedError.hasValue() && mappedError.error() == 9, "void Expected map propagates error");
+
+    auto mappedErr = error.mapError([](int value) { return value + 1; });
+    check(!mappedErr.hasValue() && mappedErr.error() == 10, "void Expected mapError transforms error");
+    auto okErr = ok.mapError([](int value) { return value + 1; });
+    check(okErr.hasValue(), "void Expected mapError keeps success");
+
+    auto chained = ok.andThen([] { return yautils::Expected<int, int>(7); });
+    check(chained.hasValue() && chained.value() == 7, "void Expected andThen invokes callback");
+    auto chainedError = error.andThen([] { return yautils::Expected<int, int>(1); });
+    check(!chainedError.hasValue() && chainedError.error() == 9, "void Expected andThen propagates error");
+
+    auto recovered = error.orElse([](int value) { return yautils::Expected<void, int>(yautils::unexpect, value + 1); });
+    check(!recovered.hasValue() && recovered.error() == 10, "void Expected orElse invokes callback on error");
+    auto kept = ok.orElse([](int) { return yautils::Expected<void, int>(); });
+    check(kept.hasValue(), "void Expected orElse keeps success");
+}
+
+void testMap()
+{
+    auto e      = yautils::Expected<int, std::string>(20);
+    auto mapped = e.map([](int value) { return value * 2; });
+    check(mapped.hasValue() && mapped.value() == 40, "map transforms a value");
+    check(e.value() == 20, "map does not consume an lvalue");
+
+    const auto& ce          = e;
+    auto        constMapped = ce.map([](int value) { return value + 1; });
+    check(constMapped.value() == 21, "map works on const lvalue");
+
+    auto fromRvalue = yautils::Expected<int, std::string>(2).map([](int value) { return value + 1; });
+    check(fromRvalue.value() == 3, "map works on rvalue");
+
+    auto error       = yautils::Expected<int, std::string>(yautils::unexpect, "bad");
+    auto errorMapped = error.map([](int value) { return value * 2; });
+    check(!errorMapped.hasValue() && errorMapped.error() == "bad", "map propagates an error");
+
+    auto moveMapped =
+        yautils::Expected<MoveOnly, int>(std::in_place, 4).map([](MoveOnly item) { return item.value * 2; });
+    check(moveMapped.value() == 8, "map can move a move-only value");
+}
+
+void testMapError()
+{
+    auto error  = yautils::Expected<int, std::string>(yautils::unexpect, "bad");
+    auto mapped = error.mapError([](const std::string& value) { return value.size(); });
+    check(!mapped.hasValue() && mapped.error() == 3, "mapError transforms an error");
+
+    auto value       = yautils::Expected<int, std::string>(20);
+    auto valueMapped = value.mapError([](const std::string&) { return std::size_t {0}; });
+    check(valueMapped.hasValue() && valueMapped.value() == 20, "mapError propagates a value");
+
+    auto rvalue       = yautils::Expected<int, std::string>(yautils::unexpect, std::string("abc"));
+    auto rvalueMapped = std::move(rvalue).mapError([](const std::string& text) { return text.size(); });
+    check(!rvalueMapped.hasValue() && rvalueMapped.error() == 3, "mapError works on an rvalue error");
+}
+
+void testAndThen()
+{
+    auto half = [](int value) -> yautils::Expected<int, std::string>
+    {
+        if (value % 2 == 0)
+        {
+            return value / 2;
+        }
+        return yautils::Expected<int, std::string>(yautils::unexpect, "odd");
+    };
+
+    auto even = yautils::Expected<int, std::string>(20).andThen(half);
+    check(even.hasValue() && even.value() == 10, "andThen chains a value");
+    auto odd = yautils::Expected<int, std::string>(3).andThen(half);
+    check(!odd.hasValue() && odd.error() == "odd", "andThen accepts an error from callback");
+    auto originalError = yautils::Expected<int, std::string>(yautils::unexpect, "bad").andThen(half);
+    check(!originalError.hasValue() && originalError.error() == "bad", "andThen propagates original error");
+
+    const auto& ce         = even;
+    auto        constChain = ce.andThen([](int value) { return yautils::Expected<int, std::string>(value + 1); });
+    check(constChain.value() == 11, "andThen works on const lvalue");
+}
+
+void testOrElse()
+{
+    auto error = yautils::Expected<int, std::string>(yautils::unexpect, "bad");
+    auto recovered =
+        error.orElse([](const std::string& text)
+                     { return yautils::Expected<int, int>(yautils::unexpect, static_cast<int>(text.size())); });
+    check(!recovered.hasValue() && recovered.error() == 3, "orElse can change the error type");
+
+    auto value = yautils::Expected<int, std::string>(20);
+    auto kept  = value.orElse([](const std::string&) { return yautils::Expected<int, std::string>(0); });
+    check(kept.hasValue() && kept.value() == 20, "orElse keeps a value");
+
+    auto recoveredValue = error.orElse([](const std::string&) { return yautils::Expected<int, std::string>(77); });
+    check(recoveredValue.hasValue() && recoveredValue.value() == 77, "orElse can recover");
+}
+
+void testSwap()
+{
+    yautils::Expected<int, std::string> a(1);
+    yautils::Expected<int, std::string> b(yautils::unexpect, "error");
+    swap(a, b);
+    check(!a.hasValue() && a.error() == "error", "swap moves error into a");
+    check(b.hasValue() && b.value() == 1, "swap moves value into b");
+}
+}  // namespace
+
+int main()
+{
+    testValueState();
+    testErrorState();
+    testUnexpected();
+    testInPlace();
+    testVoidSpecialization();
+    testMap();
+    testMapError();
+    testAndThen();
+    testOrElse();
+    testSwap();
+    if (failures() != 0)
+    {
+        std::cerr << failures() << " check(s) failed\n";
+    }
+    return failures() == 0 ? 0 : 1;
+}
