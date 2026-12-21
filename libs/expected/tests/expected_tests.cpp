@@ -193,7 +193,7 @@ void testValueState()
     check(starValue == "star", "rvalue operator* moves the value");
 
     const yautils::Expected<std::string, int> constStar(std::string("const star"));
-    std::string                               constStarValue = *std::move(constStar);
+    std::string constStarValue = *static_cast<const yautils::Expected<std::string, int>&&>(constStar);
     check(constStarValue == "const star", "const rvalue operator* works");
 
     check(e.valueOr(99) == 8, "valueOr returns the stored value");
