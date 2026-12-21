@@ -40,3 +40,9 @@
 - [x] 7.3 Rename project-owned files/folders to camelCase and update CMake, CI, scripts, tests and docs; document exceptions for conventional/tool filenames.
 - [x] 7.4 Validate default and custom maxFields=8 builds and installed consumers, generated header, ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict`.
 - [x] 7.5 Register the generator in `CMAKE_CONFIGURE_DEPENDS`, fix README custom-limit build example, correct camelCase/lowercase wording and document CMake package-name exceptions.
+
+## 8. Code-review polish
+
+- [x] 8.1 Remove duplicated `static_assert` + `if constexpr` conditions by storing the condition in a `constexpr bool` and asserting in the failure branch; drop redundant aggregate checks from `fields`/`getField`/`forEachField`.
+- [x] 8.2 Mark named index-sequence parameters `[[maybe_unused]]` instead of `static_cast<void>(indices)`, document the visitor-result void cast and fold; replace the inheritance tuple-array traits with a `fieldsTupleContainsArray` variable-template specialization.
+- [x] 8.3 Re-run build/ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict` after the refactor.
