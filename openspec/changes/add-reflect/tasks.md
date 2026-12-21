@@ -51,3 +51,4 @@
 - [x] 8.6 Add `forEachField` coverage for const/rvalue/volatile field categories and rvalue-only/lvalue-only/move-only visitors; fix the remaining `>64` wording.
 - [x] 8.7 Restore the type-level index traversal under the distinct name `forEachFieldIndex<Body>(visitor)` (visitor by value/lvalue, `integral_constant` indices, void result) and cover it in tests/spec/design/README.
 - [x] 8.8 Consolidate all reflect `detail` helpers into one namespace block.
+- [x] 8.9 Make generated `reflectFields.hpp` self-contained (include guard, includes, namespace detail, forward declaration) and include it via `<yautils/detail/reflectFields.hpp>` at the very top of `reflect.hpp`.
