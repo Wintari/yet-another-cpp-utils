@@ -12,3 +12,4 @@ unusedStructMember:*libs/reflect/tests/reflect_tests.cpp
 
 # cppcheck 2.13 cannot track the static failure counter mutated by the tests lambdas.
 knownConditionTrueFalse:*libs/reflect/tests/reflect_tests.cpp
+knownConditionTrueFalse:*libs/expected/tests/expected_tests.cpp
