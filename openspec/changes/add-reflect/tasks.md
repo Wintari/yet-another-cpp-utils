@@ -2,7 +2,7 @@
 
 ## 1. Tests first
 
-- [x] 1.1 Add `libs/reflect/tests/reflectTests.cpp` covering fieldsCount, FieldType, fields, getField (lvalue/const/rvalue), forEachField order, empty aggregate, 64-field aggregate and noexcept; verify the new target fails to compile with missing `yautils/reflect.hpp` before implementation.
+- [x] 1.1 Add `libs/reflect/tests/reflectTests.cpp` covering fieldsCount, FieldType, fields, getField (lvalue/const/rvalue), forEachField order, empty aggregate, maxFields-default aggregate and noexcept; verify the new target fails to compile with missing `yautils/reflect.hpp` before implementation.
 - [x] 1.2 Add `libs/reflect/CMakeLists.txt` (`cpp_utils_library`, `-fno-exceptions`, `cpp_utils_add_test`, `cpp_utils_install`) and `cpp_utils_declare_library(reflect)` in the root `CMakeLists.txt`; verify configure reports the reflect test target.
 
 ## 2. Implementation and docs
@@ -18,14 +18,14 @@
 ## 4. Tuple-centered redesign (review follow-up)
 
 - [x] 4.1 Replace the visitor-centered internals with `fields(body)` returning `std::tuple` of field references; add `FieldsTuple`, `FieldType` and `getField`, derive `fieldsCount` from independent probing, and keep `forEachField` as a thin index traversal.
-- [x] 4.2 Use PFR-like binary-search count probing with a linear fallback for non-value-initializable aggregates; keep the shape gates and the 64-field limit.
+- [x] 4.2 Use PFR-like binary-search count probing with a linear fallback for non-value-initializable aggregates; keep the shape gates and the maxFields limit.
 - [x] 4.3 Generate the `fieldsImpl` overloads instead of hand-writing visitor overloads (final implementation is CMake-generated, see 7.1).
 - [x] 4.4 Migrate tests and docs, add tuple view/FieldsTuple/boundary/fallback assertions, and run build, ctest, clang-format, clang-tidy, cppcheck and `openspec validate --all --strict`.
 
 ## 5. Tuple redesign review follow-up
 
 - [x] 5.1 Diagnose a non-empty aggregate whose count probes to zero (require `std::is_empty_v`) and add the `unprobeable_nonempty` compile-fail case.
-- [x] 5.2 Add compile-fail coverage for `fields`/`FieldsTuple`/`getField` on unsupported shapes and for the >64 fallback path; add `noexcept(fields(...))` coverage.
+- [x] 5.2 Add compile-fail coverage for `fields`/`FieldsTuple`/`getField` on unsupported shapes and for the >maxFields fallback path; add `noexcept(fields(...))` coverage.
 - [x] 5.3 Fix stale task wording, document the zero-count guard and rerun the full checks.
 
 ## 6. cppcheck upgrade and compact macros
@@ -39,3 +39,4 @@
 - [x] 7.2 Add cache option `CPP_UTILS_REFLECT_MAX_FIELDS` (default 64), pass `YAUTILS_REFLECT_MAX_FIELDS` as a compile definition, expose `inline constexpr std::size_t maxFields`, then `#undef`; replace hardcoded 64 checks.
 - [x] 7.3 Rename project-owned files/folders to camelCase and update CMake, CI, scripts, tests and docs; document exceptions for conventional/tool filenames.
 - [x] 7.4 Validate default and custom maxFields=8 builds and installed consumers, generated header, ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict`.
+- [x] 7.5 Register the generator in `CMAKE_CONFIGURE_DEPENDS`, fix README custom-limit build example, correct camelCase/lowercase wording and document CMake package-name exceptions.

@@ -3,6 +3,9 @@ if(NOT CPP_UTILS_REFLECT_MAX_FIELDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "cpp_utils: CPP_UTILS_REFLECT_MAX_FIELDS must be a positive integer")
 endif()
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/generateFields.cmake")
+
 set(reflectGeneratedIncludeDir "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
 set(reflectGeneratedFields "${reflectGeneratedIncludeDir}/yautils/detail/reflectFields.hpp")
 file(MAKE_DIRECTORY "${reflectGeneratedIncludeDir}/yautils/detail")

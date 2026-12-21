@@ -39,7 +39,7 @@
 
 ### CMake
 
-Объявления библиотек — прямо в корневом `CMakeLists.txt`: `cpp_utils_declare_library(expected)` (отдельного `libraries.cmake` нет). `libs/expected/CMakeLists.txt` вызывает `cpp_utils_library(expected)`, `cpp_utils_add_test(expected tests/expectedTests.cpp)`, `cpp_utils_install(expected)`. C++ namespace — `yautils`; CMake-хелперы и target остаются с префиксом `cpp_utils` как часть существующего модуля. CMake-файлы — в нижнем регистре: `cmake/cppUtils.cmake`, `cmake/cppUtilsConfig.cmake.in`; устанавливаемые имена пакета — `cpp_utils-config.cmake`, `cpp_utils-config-version.cmake`, `cpp_utils-targets.cmake`. К `cpp_utils_expected` добавляется `-fno-exceptions` для Clang/GNU.
+Объявления библиотек — прямо в корневом `CMakeLists.txt`: `cpp_utils_declare_library(expected)` (отдельного `libraries.cmake` нет). `libs/expected/CMakeLists.txt` вызывает `cpp_utils_library(expected)`, `cpp_utils_add_test(expected tests/expectedTests.cpp)`, `cpp_utils_install(expected)`. C++ namespace — `yautils`; CMake-хелперы и target остаются с префиксом `cpp_utils` как часть существующего модуля. Проектные CMake-файлы — camelCase: `cmake/cppUtils.cmake`, `cmake/cppUtilsConfig.cmake.in`; устанавливаемые имена пакета оставлены в конвенционном для CMake snake_case: `cpp_utils-config.cmake`, `cpp_utils-config-version.cmake`, `cpp_utils-targets.cmake`. К `cpp_utils_expected` добавляется `-fno-exceptions` для Clang/GNU.
 
 ## Risks / Trade-offs
 

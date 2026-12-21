@@ -85,7 +85,7 @@ constexpr void forEachField(VisitorT visitor) noexcept;
 
 ### Интеграция
 
-Новая библиотека `libs/reflect`: `include/yautils/reflect.hpp`, `cmake/generateFields.cmake`, `tests/reflectTests.cpp`, `tests/compileFail/*`, `tests/runCompileFail.cmake`, `CMakeLists.txt`, README. CMake при configure генерирует `cmake/generated/include/yautils/detail/reflectFields.hpp` (в build-директории) и устанавливает его. В корневом `CMakeLists.txt` добавляется `cpp_utils_declare_library(reflect)`. CMake-цель получает `-fno-exceptions -fno-rtti` как `expected`; тесты запускаются через `cpp_utils_add_test`, install — через `cpp_utils_install`. Негативные compile-time случаи — отдельные `.cpp` в `tests/compileFail`; CTest запускает `tests/runCompileFail.cmake`, который требует и ненулевой результат компиляции, и наличие `static assertion failed` в диагностике.
+Новая библиотека `libs/reflect`: `include/yautils/reflect.hpp`, `cmake/generateFields.cmake`, `tests/reflectTests.cpp`, `tests/compileFail/*`, `tests/runCompileFail.cmake`, `CMakeLists.txt`, README. CMake при configure генерирует `${CMAKE_CURRENT_BINARY_DIR}/generated/include/yautils/detail/reflectFields.hpp` и устанавливает его. В корневом `CMakeLists.txt` добавляется `cpp_utils_declare_library(reflect)`. CMake-цель получает `-fno-exceptions -fno-rtti` как `expected`; тесты запускаются через `cpp_utils_add_test`, install — через `cpp_utils_install`. Негативные compile-time случаи — отдельные `.cpp` в `tests/compileFail`; CTest запускает `tests/runCompileFail.cmake`, который требует и ненулевой результат компиляции, и наличие `static assertion failed` в диагностике.
 
 ### Тесты
 
@@ -94,7 +94,7 @@ constexpr void forEachField(VisitorT visitor) noexcept;
 ## Risks / Trade-offs
 
 - Aggregate probing требует, чтобы поля были инициализируемы через `AnyValue` (для наших обёрток это так). Экзотические формы с неоднозначной конвертацией отвергаются через `static_assert`/валидацию, но диагностика может содержать несколько ошибок инстанциации.
-- 65 overload-специализаций раньше были огромным текстом; теперь их генерирует CMake в build-директории. Источник истины — `generateFields.cmake`; generated header не коммитится и помечен `clang-format off`. Тест с 64 полями защищает от рассинхронизации, а при изменении генератора нужно перегенерировать файл configure.
+- 65 overload-специализаций раньше были огромным текстом; теперь их генерирует CMake в build-директории. Источник истины — `generateFields.cmake`, зарегистрированный в `CMAKE_CONFIGURE_DEPENDS` (правка перезапускает configure); generated header не коммитится и помечен `clang-format off`. Тест с 64 полями защищает от рассинхронизации.
 - `fields(body)` возвращает tuple ссылок; его нельзя хранить дольше исходного объекта. Это документируется семантикой ссылочных элементов tuple и не создаёт владения.
 - `FieldsTuple` типов (без cvref) и `fields` tuple ссылок — разные вещи; они названы по-разному и проверяются отдельными `static_assert`.
 - Без имён диагностика ссылается на индексы; это осознанная плата за отсутствие `source_location`.
