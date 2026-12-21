@@ -11,7 +11,7 @@
 ## Библиотеки
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
-- [`libs/reflect`](libs/reflect/README.md) — `fieldCount`, `FieldType`, `get` и `forEachField` для простых агрегатов до 64 полей.
+- [`libs/reflect`](libs/reflect/README.md) — `fieldsCount`, `fields`, `FieldsTuple`, `FieldType`, `getField` и `forEachField` для простых агрегатов до 64 полей.
 
 ## Процесс
 

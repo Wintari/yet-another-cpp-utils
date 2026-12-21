@@ -21,34 +21,79 @@ struct AnyValue
     }
 };
 
-template <class BodyT, class... ArgsT>
-consteval std::size_t fieldCountImpl() noexcept
+template <class BodyT, std::size_t... Indices>
+consteval bool canInitializeWithFields(std::index_sequence<Indices...> indices) noexcept
 {
-    if constexpr (requires { BodyT {ArgsT {}...}; } and not requires { BodyT {ArgsT {}..., AnyValue {}}; })
+    static_cast<void>(indices);
+    return requires { BodyT {((void)Indices, AnyValue {})...}; };
+}
+
+template <class BodyT, std::size_t Count>
+consteval bool canInitializeWithFields() noexcept
+{
+    return detail::canInitializeWithFields<BodyT>(std::make_index_sequence<Count> {});
+}
+
+template <class BodyT, std::size_t Low, std::size_t High>
+consteval std::size_t fieldsCountSearch() noexcept
+{
+    static_assert(Low < High);
+    if constexpr (Low + 1 == High)
     {
-        return sizeof...(ArgsT);
-    }
-    else if constexpr (sizeof...(ArgsT) >= 64)
-    {
-        static_assert(sizeof...(ArgsT) < 64,
-                      "yautils::reflect requires a supported simple aggregate with at most 64 fields");
-        return 0;
+        return Low;
     }
     else
     {
-        return fieldCountImpl<BodyT, ArgsT..., AnyValue>();
+        constexpr auto middle = Low + ((High - Low) / 2);
+        if constexpr (canInitializeWithFields<BodyT, middle>())
+        {
+            return fieldsCountSearch<BodyT, middle, High>();
+        }
+        else
+        {
+            return fieldsCountSearch<BodyT, Low, middle>();
+        }
     }
 }
 
-template <std::size_t Index>
-struct FieldSelector
+// Fallback for aggregates that are not value-initializable from zero arguments. Such types are rare, but the old
+// linear probe accepted them; keep that behavior while using binary search for the normal case.
+template <class BodyT, std::size_t Count>
+consteval std::size_t fieldsCountLinear() noexcept
 {
-    template <class... FieldsT>
-    constexpr decltype(auto) operator()(FieldsT&&... fields) const noexcept
+    if constexpr (canInitializeWithFields<BodyT, Count>() and not canInitializeWithFields<BodyT, Count + 1>())
     {
-        return std::get<Index>(std::forward_as_tuple(std::forward<FieldsT>(fields)...));
+        return Count;
     }
-};
+    else if constexpr (Count < 64)
+    {
+        return fieldsCountLinear<BodyT, Count + 1>();
+    }
+    else
+    {
+        return 65;
+    }
+}
+
+template <class BodyT>
+consteval std::size_t fieldsCountImpl() noexcept
+{
+    if constexpr (canInitializeWithFields<BodyT, 0>())
+    {
+        if constexpr (canInitializeWithFields<BodyT, 65>())
+        {
+            return 65;
+        }
+        else
+        {
+            return fieldsCountSearch<BodyT, 0, 65>();
+        }
+    }
+    else
+    {
+        return fieldsCountLinear<BodyT, 1>();
+    }
+}
 
 template <class BodyT, class FieldT>
 constexpr decltype(auto) forwardField(FieldT& field) noexcept
@@ -63,518 +108,237 @@ constexpr decltype(auto) forwardField(FieldT& field) noexcept
     }
 }
 
-// Generated field visit dispatch for 0..64 fields; keep in sync with the field limit.
+// Generated tuple decomposition for 0..64 fields; keep in sync with the field limit.
 // clang-format off
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 0> index) noexcept
+#define YAUTILS_REFLECT_PARENS ()
+#define YAUTILS_REFLECT_EXPAND(...) YAUTILS_REFLECT_EXPAND4(YAUTILS_REFLECT_EXPAND4(YAUTILS_REFLECT_EXPAND4(YAUTILS_REFLECT_EXPAND4(__VA_ARGS__))))
+#define YAUTILS_REFLECT_EXPAND4(...) YAUTILS_REFLECT_EXPAND3(YAUTILS_REFLECT_EXPAND3(YAUTILS_REFLECT_EXPAND3(YAUTILS_REFLECT_EXPAND3(__VA_ARGS__))))
+#define YAUTILS_REFLECT_EXPAND3(...) YAUTILS_REFLECT_EXPAND2(YAUTILS_REFLECT_EXPAND2(YAUTILS_REFLECT_EXPAND2(YAUTILS_REFLECT_EXPAND2(__VA_ARGS__))))
+#define YAUTILS_REFLECT_EXPAND2(...) YAUTILS_REFLECT_EXPAND1(YAUTILS_REFLECT_EXPAND1(YAUTILS_REFLECT_EXPAND1(YAUTILS_REFLECT_EXPAND1(__VA_ARGS__))))
+#define YAUTILS_REFLECT_EXPAND1(...) __VA_ARGS__
+#define YAUTILS_REFLECT_FOR_EACH(macro, ...) __VA_OPT__(YAUTILS_REFLECT_EXPAND(YAUTILS_REFLECT_FOR_EACH_HELPER(macro, __VA_ARGS__)))
+#define YAUTILS_REFLECT_FOR_EACH_HELPER(macro, first, ...) macro(first) __VA_OPT__(, YAUTILS_REFLECT_FOR_EACH_AGAIN YAUTILS_REFLECT_PARENS(macro, __VA_ARGS__))
+#define YAUTILS_REFLECT_FOR_EACH_AGAIN() YAUTILS_REFLECT_FOR_EACH_HELPER
+#define YAUTILS_REFLECT_FIELD(field) forwardField<BodyT>(field)
+#define YAUTILS_REFLECT_FIELDS_IMPL(N, ...) \
+    template <class BodyT> \
+    constexpr auto fieldsImpl(BodyT&& body, std::integral_constant<std::size_t, N>) noexcept \
+    { \
+        auto&& [__VA_ARGS__] = std::forward<BodyT>(body); \
+        return std::forward_as_tuple(YAUTILS_REFLECT_FOR_EACH(YAUTILS_REFLECT_FIELD, __VA_ARGS__)); \
+    }
+
+template <class BodyT>
+constexpr auto fieldsImpl(BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 0> index) noexcept
 {
+    static_cast<void>(index);
     static_cast<void>(std::forward<BodyT>(body));
-    return std::forward<VisitorT>(visitor)();
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 1> index) noexcept
-{
-    auto&& [field0] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 2> index) noexcept
-{
-    auto&& [field0, field1] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 3> index) noexcept
-{
-    auto&& [field0, field1, field2] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 4> index) noexcept
-{
-    auto&& [field0, field1, field2, field3] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 5> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 6> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 7> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 8> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 9> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 10> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 11> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 12> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 13> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 14> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 15> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 16> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 17> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 18> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 19> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 20> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 21> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 22> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 23> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 24> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 25> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 26> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 27> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 28> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 29> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 30> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 31> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 32> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 33> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 34> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 35> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 36> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 37> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 38> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 39> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 40> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 41> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 42> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 43> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 44> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 45> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 46> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 47> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 48> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 49> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 50> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 51> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 52> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 53> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 54> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 55> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 56> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 57> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 58> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56), forwardField<BodyT>(field57));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 59> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56), forwardField<BodyT>(field57), forwardField<BodyT>(field58));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 60> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56), forwardField<BodyT>(field57), forwardField<BodyT>(field58), forwardField<BodyT>(field59));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 61> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56), forwardField<BodyT>(field57), forwardField<BodyT>(field58), forwardField<BodyT>(field59), forwardField<BodyT>(field60));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 62> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60, field61] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56), forwardField<BodyT>(field57), forwardField<BodyT>(field58), forwardField<BodyT>(field59), forwardField<BodyT>(field60), forwardField<BodyT>(field61));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 63> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60, field61, field62] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56), forwardField<BodyT>(field57), forwardField<BodyT>(field58), forwardField<BodyT>(field59), forwardField<BodyT>(field60), forwardField<BodyT>(field61), forwardField<BodyT>(field62));
-}
-
-template <class VisitorT, class BodyT>
-constexpr decltype(auto) visitFields(VisitorT&& visitor, BodyT&& body, [[maybe_unused]] std::integral_constant<std::size_t, 64> index) noexcept
-{
-    auto&& [field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60, field61, field62, field63] = std::forward<BodyT>(body);
-    return std::forward<VisitorT>(visitor)(forwardField<BodyT>(field0), forwardField<BodyT>(field1), forwardField<BodyT>(field2), forwardField<BodyT>(field3), forwardField<BodyT>(field4), forwardField<BodyT>(field5), forwardField<BodyT>(field6), forwardField<BodyT>(field7), forwardField<BodyT>(field8), forwardField<BodyT>(field9), forwardField<BodyT>(field10), forwardField<BodyT>(field11), forwardField<BodyT>(field12), forwardField<BodyT>(field13), forwardField<BodyT>(field14), forwardField<BodyT>(field15), forwardField<BodyT>(field16), forwardField<BodyT>(field17), forwardField<BodyT>(field18), forwardField<BodyT>(field19), forwardField<BodyT>(field20), forwardField<BodyT>(field21), forwardField<BodyT>(field22), forwardField<BodyT>(field23), forwardField<BodyT>(field24), forwardField<BodyT>(field25), forwardField<BodyT>(field26), forwardField<BodyT>(field27), forwardField<BodyT>(field28), forwardField<BodyT>(field29), forwardField<BodyT>(field30), forwardField<BodyT>(field31), forwardField<BodyT>(field32), forwardField<BodyT>(field33), forwardField<BodyT>(field34), forwardField<BodyT>(field35), forwardField<BodyT>(field36), forwardField<BodyT>(field37), forwardField<BodyT>(field38), forwardField<BodyT>(field39), forwardField<BodyT>(field40), forwardField<BodyT>(field41), forwardField<BodyT>(field42), forwardField<BodyT>(field43), forwardField<BodyT>(field44), forwardField<BodyT>(field45), forwardField<BodyT>(field46), forwardField<BodyT>(field47), forwardField<BodyT>(field48), forwardField<BodyT>(field49), forwardField<BodyT>(field50), forwardField<BodyT>(field51), forwardField<BodyT>(field52), forwardField<BodyT>(field53), forwardField<BodyT>(field54), forwardField<BodyT>(field55), forwardField<BodyT>(field56), forwardField<BodyT>(field57), forwardField<BodyT>(field58), forwardField<BodyT>(field59), forwardField<BodyT>(field60), forwardField<BodyT>(field61), forwardField<BodyT>(field62), forwardField<BodyT>(field63));
-}
-
+    return std::forward_as_tuple();
+}
+
+YAUTILS_REFLECT_FIELDS_IMPL(1, field0)
+YAUTILS_REFLECT_FIELDS_IMPL(2, field0, field1)
+YAUTILS_REFLECT_FIELDS_IMPL(3, field0, field1, field2)
+YAUTILS_REFLECT_FIELDS_IMPL(4, field0, field1, field2, field3)
+YAUTILS_REFLECT_FIELDS_IMPL(5, field0, field1, field2, field3, field4)
+YAUTILS_REFLECT_FIELDS_IMPL(6, field0, field1, field2, field3, field4, field5)
+YAUTILS_REFLECT_FIELDS_IMPL(7, field0, field1, field2, field3, field4, field5, field6)
+YAUTILS_REFLECT_FIELDS_IMPL(8, field0, field1, field2, field3, field4, field5, field6, field7)
+YAUTILS_REFLECT_FIELDS_IMPL(9, field0, field1, field2, field3, field4, field5, field6, field7, field8)
+YAUTILS_REFLECT_FIELDS_IMPL(10, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9)
+YAUTILS_REFLECT_FIELDS_IMPL(11, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10)
+YAUTILS_REFLECT_FIELDS_IMPL(12, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11)
+YAUTILS_REFLECT_FIELDS_IMPL(13, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12)
+YAUTILS_REFLECT_FIELDS_IMPL(14, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13)
+YAUTILS_REFLECT_FIELDS_IMPL(15, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14)
+YAUTILS_REFLECT_FIELDS_IMPL(16, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15)
+YAUTILS_REFLECT_FIELDS_IMPL(17, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16)
+YAUTILS_REFLECT_FIELDS_IMPL(18, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17)
+YAUTILS_REFLECT_FIELDS_IMPL(19, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18)
+YAUTILS_REFLECT_FIELDS_IMPL(20, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19)
+YAUTILS_REFLECT_FIELDS_IMPL(21, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20)
+YAUTILS_REFLECT_FIELDS_IMPL(22, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21)
+YAUTILS_REFLECT_FIELDS_IMPL(23, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22)
+YAUTILS_REFLECT_FIELDS_IMPL(24, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23)
+YAUTILS_REFLECT_FIELDS_IMPL(25, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24)
+YAUTILS_REFLECT_FIELDS_IMPL(26, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25)
+YAUTILS_REFLECT_FIELDS_IMPL(27, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26)
+YAUTILS_REFLECT_FIELDS_IMPL(28, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27)
+YAUTILS_REFLECT_FIELDS_IMPL(29, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28)
+YAUTILS_REFLECT_FIELDS_IMPL(30, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29)
+YAUTILS_REFLECT_FIELDS_IMPL(31, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30)
+YAUTILS_REFLECT_FIELDS_IMPL(32, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31)
+YAUTILS_REFLECT_FIELDS_IMPL(33, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32)
+YAUTILS_REFLECT_FIELDS_IMPL(34, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33)
+YAUTILS_REFLECT_FIELDS_IMPL(35, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34)
+YAUTILS_REFLECT_FIELDS_IMPL(36, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35)
+YAUTILS_REFLECT_FIELDS_IMPL(37, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36)
+YAUTILS_REFLECT_FIELDS_IMPL(38, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37)
+YAUTILS_REFLECT_FIELDS_IMPL(39, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38)
+YAUTILS_REFLECT_FIELDS_IMPL(40, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39)
+YAUTILS_REFLECT_FIELDS_IMPL(41, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40)
+YAUTILS_REFLECT_FIELDS_IMPL(42, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41)
+YAUTILS_REFLECT_FIELDS_IMPL(43, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42)
+YAUTILS_REFLECT_FIELDS_IMPL(44, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43)
+YAUTILS_REFLECT_FIELDS_IMPL(45, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44)
+YAUTILS_REFLECT_FIELDS_IMPL(46, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45)
+YAUTILS_REFLECT_FIELDS_IMPL(47, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46)
+YAUTILS_REFLECT_FIELDS_IMPL(48, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47)
+YAUTILS_REFLECT_FIELDS_IMPL(49, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48)
+YAUTILS_REFLECT_FIELDS_IMPL(50, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49)
+YAUTILS_REFLECT_FIELDS_IMPL(51, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50)
+YAUTILS_REFLECT_FIELDS_IMPL(52, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51)
+YAUTILS_REFLECT_FIELDS_IMPL(53, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52)
+YAUTILS_REFLECT_FIELDS_IMPL(54, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53)
+YAUTILS_REFLECT_FIELDS_IMPL(55, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54)
+YAUTILS_REFLECT_FIELDS_IMPL(56, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55)
+YAUTILS_REFLECT_FIELDS_IMPL(57, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56)
+YAUTILS_REFLECT_FIELDS_IMPL(58, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57)
+YAUTILS_REFLECT_FIELDS_IMPL(59, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58)
+YAUTILS_REFLECT_FIELDS_IMPL(60, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59)
+YAUTILS_REFLECT_FIELDS_IMPL(61, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60)
+YAUTILS_REFLECT_FIELDS_IMPL(62, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60, field61)
+YAUTILS_REFLECT_FIELDS_IMPL(63, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60, field61, field62)
+YAUTILS_REFLECT_FIELDS_IMPL(64, field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26, field27, field28, field29, field30, field31, field32, field33, field34, field35, field36, field37, field38, field39, field40, field41, field42, field43, field44, field45, field46, field47, field48, field49, field50, field51, field52, field53, field54, field55, field56, field57, field58, field59, field60, field61, field62, field63)
+
+#undef YAUTILS_REFLECT_FIELDS_IMPL
+#undef YAUTILS_REFLECT_FIELD
+#undef YAUTILS_REFLECT_FOR_EACH_AGAIN
+#undef YAUTILS_REFLECT_FOR_EACH_HELPER
+#undef YAUTILS_REFLECT_FOR_EACH
+#undef YAUTILS_REFLECT_EXPAND1
+#undef YAUTILS_REFLECT_EXPAND2
+#undef YAUTILS_REFLECT_EXPAND3
+#undef YAUTILS_REFLECT_EXPAND4
+#undef YAUTILS_REFLECT_EXPAND
+#undef YAUTILS_REFLECT_PARENS
 // clang-format on
 
-struct FieldCountProbe
+template <class... FieldRefsT>
+struct TupleContainsArray : std::bool_constant<(std::is_array_v<std::remove_reference_t<FieldRefsT>> or ...)>
 {
-    template <class... FieldsT>
-    constexpr void operator()(FieldsT&&... fields) const noexcept
-    {
-        static_assert((not std::is_array_v<std::remove_reference_t<FieldsT>> and ...),
-                      "yautils::reflect does not support direct array fields");
-        (static_cast<void>(std::forward<FieldsT>(fields)), ...);
-    }
+};
+
+template <class TupleT>
+struct FieldsTupleContainsArray : std::true_type
+{
+};
+
+template <class... FieldRefsT>
+struct FieldsTupleContainsArray<std::tuple<FieldRefsT...>> : TupleContainsArray<FieldRefsT...>
+{
 };
 
 template <class BodyT, std::size_t Count>
 concept FieldsBindable =
-    requires(BodyT& body) { visitFields(FieldCountProbe {}, body, std::integral_constant<std::size_t, Count> {}); };
+    requires(BodyT& body) { detail::fieldsImpl<BodyT&>(body, std::integral_constant<std::size_t, Count> {}); };
+
+template <class BodyT, std::size_t Count>
+consteval bool fieldsAreSupported() noexcept
+{
+    if constexpr (not FieldsBindable<BodyT, Count>)
+    {
+        return false;
+    }
+    else
+    {
+        using FieldsT =
+            decltype(detail::fieldsImpl<BodyT&>(std::declval<BodyT&>(), std::integral_constant<std::size_t, Count> {}));
+        return not FieldsTupleContainsArray<FieldsT>::value;
+    }
+}
+
+template <class BodyT>
+consteval std::size_t checkedFieldsCount() noexcept
+{
+    static_assert(std::is_class_v<BodyT> and std::is_aggregate_v<BodyT>,
+                  "yautils::reflect requires a non-union class aggregate type");
+    if constexpr (not(std::is_class_v<BodyT> and std::is_aggregate_v<BodyT>))
+    {
+        return 0;
+    }
+    else
+    {
+        constexpr auto count = fieldsCountImpl<BodyT>();
+        static_assert(count <= 64, "yautils::reflect supports at most 64 fields");
+        if constexpr (count <= 64)
+        {
+            static_assert(fieldsAreSupported<BodyT, count>(),
+                          "yautils::reflect requires a supported simple aggregate without base classes, arrays, "
+                          "references or bit-fields");
+        }
+        return count;
+    }
+}
 }  // namespace detail
 
 template <class BodyT>
-[[nodiscard]] consteval std::size_t fieldCount() noexcept
+[[nodiscard]] consteval std::size_t fieldsCount() noexcept
+{
+    return detail::checkedFieldsCount<std::remove_cvref_t<BodyT>>();
+}
+
+template <class BodyT>
+[[nodiscard]] constexpr auto fields(BodyT&& body) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
-    static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
-                  "yautils::reflect requires a non-union class aggregate type");
-    constexpr auto count = detail::fieldCountImpl<Body>();
-    static_assert(count <= 64, "yautils::reflect supports at most 64 fields");
-    if constexpr (count <= 64)
+    if constexpr (not(std::is_class_v<Body> and std::is_aggregate_v<Body>))
     {
-        static_assert(detail::FieldsBindable<Body, count>,
-                      "yautils::reflect requires a supported simple aggregate without base classes, arrays, references "
-                      "or bit-fields");
+        static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
+                      "yautils::reflect requires a non-union class aggregate type");
+        return std::tuple<> {};
     }
-    return count;
+    else
+    {
+        constexpr auto count = detail::checkedFieldsCount<Body>();
+        if constexpr (count <= 64 and detail::fieldsAreSupported<Body, count>())
+        {
+            return detail::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
+        }
+        else
+        {
+            return std::tuple<> {};
+        }
+    }
 }
 
+namespace detail
+{
+template <class TupleT>
+struct FieldsTupleOf;
+
+template <class... FieldRefsT>
+struct FieldsTupleOf<std::tuple<FieldRefsT...>>
+{
+    using Type = std::tuple<std::remove_cvref_t<FieldRefsT>...>;
+};
+}  // namespace detail
+
+template <class BodyT>
+using FieldsTuple = detail::FieldsTupleOf<decltype(fields(std::declval<BodyT&>()))>::Type;
+
 template <std::size_t Index, class BodyT>
-[[nodiscard]] constexpr decltype(auto) get(BodyT&& body) noexcept
+[[nodiscard]] constexpr decltype(auto) getField(BodyT&& body) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
     static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
-                  "yautils::reflect::get requires a non-union class aggregate type");
-    static_assert(Index < fieldCount<Body>(), "yautils::reflect::get index is out of range");
-    return detail::visitFields(detail::FieldSelector<Index> {},
-                               std::forward<BodyT>(body),
-                               std::integral_constant<std::size_t, fieldCount<Body>()> {});
+                  "yautils::reflect::getField requires a non-union class aggregate type");
+    static_assert(Index < fieldsCount<Body>(), "yautils::reflect::getField index is out of range");
+    if constexpr (Index < fieldsCount<Body>())
+    {
+        return std::get<Index>(fields(std::forward<BodyT>(body)));
+    }
 }
 
 template <std::size_t Index, class BodyT>
-using FieldType = std::remove_cvref_t<decltype(get<Index>(std::declval<BodyT&>()))>;
+using FieldType = std::remove_cvref_t<decltype(getField<Index>(std::declval<BodyT&>()))>;
 
 namespace detail
 {
 template <class BodyT, class VisitorT, std::size_t... Indices>
 constexpr void forEachFieldImpl(VisitorT& visitor, [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
 {
+    static_cast<void>(indices);
     (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
 }
 }  // namespace detail
@@ -585,7 +349,7 @@ constexpr void forEachField(VisitorT visitor) noexcept
     using Body = std::remove_cvref_t<BodyT>;
     static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
                   "yautils::reflect::forEachField requires a non-union class aggregate type");
-    detail::forEachFieldImpl<Body>(visitor, std::make_index_sequence<fieldCount<Body>()> {});
+    detail::forEachFieldImpl<Body>(visitor, std::make_index_sequence<fieldsCount<Body>()> {});
 }
 }  // namespace yautils::reflect
 

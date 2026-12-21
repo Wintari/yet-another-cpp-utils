@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -87,6 +88,31 @@ struct VolatileFields
     int          other;
 };
 
+struct OneField
+{
+    int value;
+};
+
+struct ThreeFields
+{
+    int first;
+    int second;
+    int third;
+};
+
+struct RequiredField
+{
+    explicit RequiredField(int input) noexcept : value(input) {}
+
+    int value;
+};
+
+struct BodyWithRequiredField
+{
+    int           head;
+    RequiredField tail;
+};
+
 struct Body64
 {
     int field0;
@@ -155,15 +181,15 @@ struct Body64
     int field63;
 };
 
-static_assert(reflect::fieldCount<Empty>() == 0);
-static_assert(reflect::fieldCount<Body>() == 2);
-static_assert(reflect::fieldCount<Outer>() == 2);
-static_assert(reflect::fieldCount<WrappedBody>() == 2);
-static_assert(reflect::fieldCount<Body64>() == 64);
-static_assert(reflect::fieldCount<OptionalBody>() == 2);
-static_assert(reflect::fieldCount<MoveBody>() == 2);
-static_assert(reflect::fieldCount<ConstFields>() == 2);
-static_assert(reflect::fieldCount<VolatileFields>() == 2);
+static_assert(reflect::fieldsCount<Empty>() == 0);
+static_assert(reflect::fieldsCount<Body>() == 2);
+static_assert(reflect::fieldsCount<Outer>() == 2);
+static_assert(reflect::fieldsCount<WrappedBody>() == 2);
+static_assert(reflect::fieldsCount<Body64>() == 64);
+static_assert(reflect::fieldsCount<OptionalBody>() == 2);
+static_assert(reflect::fieldsCount<MoveBody>() == 2);
+static_assert(reflect::fieldsCount<ConstFields>() == 2);
+static_assert(reflect::fieldsCount<VolatileFields>() == 2);
 
 static_assert(std::same_as<reflect::FieldType<0, Body>, int>);
 static_assert(std::same_as<reflect::FieldType<1, Body>, std::string>);
@@ -178,27 +204,50 @@ static_assert(std::same_as<reflect::FieldType<0, ConstFields>, int>);
 static_assert(std::same_as<reflect::FieldType<1, ConstFields>, std::string>);
 static_assert(std::same_as<reflect::FieldType<0, VolatileFields>, int>);
 
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<Body&>())), int&>);
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<const Body&>())), const int&>);
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<Body&&>())), int&&>);
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<const Body&&>())), const int&&>);
-static_assert(std::same_as<decltype(reflect::get<1>(std::declval<Body&>())), std::string&>);
-static_assert(std::same_as<decltype(reflect::get<1>(std::declval<const Body&&>())), const std::string&&>);
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<MoveBody&>())), std::unique_ptr<int>&>);
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<MoveBody&&>())), std::unique_ptr<int>&&>);
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<ConstFields&>())), const int&>);
-static_assert(std::same_as<decltype(reflect::get<1>(std::declval<ConstFields&>())), const std::string&>);
-static_assert(std::same_as<decltype(reflect::get<0>(std::declval<VolatileFields&>())), volatile int&>);
+static_assert(reflect::fieldsCount<OneField>() == 1);
+static_assert(reflect::fieldsCount<ThreeFields>() == 3);
+static_assert(reflect::fieldsCount<BodyWithRequiredField>() == 2);
 
-static_assert(noexcept(reflect::fieldCount<Body>()));
-static_assert(noexcept(reflect::get<0>(std::declval<Body&>())));
+static_assert(std::same_as<reflect::FieldsTuple<Empty>, std::tuple<>>);
+static_assert(std::same_as<reflect::FieldsTuple<Body>, std::tuple<int, std::string>>);
+static_assert(std::same_as<reflect::FieldsTuple<const Body>, std::tuple<int, std::string>>);
+static_assert(std::same_as<reflect::FieldsTuple<Body&>, std::tuple<int, std::string>>);
+static_assert(std::same_as<reflect::FieldsTuple<BodyWithRequiredField>, std::tuple<int, RequiredField>>);
+static_assert(std::same_as<std::tuple_element_t<1, reflect::FieldsTuple<Body>>, std::string>);
+static_assert(std::same_as<reflect::FieldType<1, Body>, std::tuple_element_t<1, reflect::FieldsTuple<Body>>>);
+static_assert(std::tuple_size_v<reflect::FieldsTuple<Body>> == reflect::fieldsCount<Body>());
+static_assert(std::tuple_size_v<reflect::FieldsTuple<Body64>> == 64);
+static_assert(std::same_as<std::tuple_element_t<63, reflect::FieldsTuple<Body64>>, int>);
+
+static_assert(std::same_as<decltype(reflect::fields(std::declval<Empty&>())), std::tuple<>>);
+static_assert(std::same_as<decltype(reflect::fields(std::declval<Body&>())), std::tuple<int&, std::string&>>);
+static_assert(
+    std::same_as<decltype(reflect::fields(std::declval<const Body&>())), std::tuple<const int&, const std::string&>>);
+static_assert(std::same_as<decltype(reflect::fields(std::declval<Body&&>())), std::tuple<int&&, std::string&&>>);
+static_assert(std::same_as<decltype(reflect::fields(std::declval<const Body&&>())),
+                           std::tuple<const int&&, const std::string&&>>);
+
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<Body&>())), int&>);
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<const Body&>())), const int&>);
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<Body&&>())), int&&>);
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<const Body&&>())), const int&&>);
+static_assert(std::same_as<decltype(reflect::getField<1>(std::declval<Body&>())), std::string&>);
+static_assert(std::same_as<decltype(reflect::getField<1>(std::declval<const Body&&>())), const std::string&&>);
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<MoveBody&>())), std::unique_ptr<int>&>);
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<MoveBody&&>())), std::unique_ptr<int>&&>);
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<ConstFields&>())), const int&>);
+static_assert(std::same_as<decltype(reflect::getField<1>(std::declval<ConstFields&>())), const std::string&>);
+static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<VolatileFields&>())), volatile int&>);
+
+static_assert(noexcept(reflect::fieldsCount<Body>()));
+static_assert(noexcept(reflect::getField<0>(std::declval<Body&>())));
 static_assert(noexcept(reflect::forEachField<Body>([](auto) noexcept {})));
 static_assert(std::same_as<decltype(reflect::forEachField<Body>([](auto) noexcept {})), void>);
 
 constexpr auto bodyIndices = []
 {
-    std::array<std::size_t, reflect::fieldCount<Body>()> result {};
-    std::size_t                                          next = 0;
+    std::array<std::size_t, reflect::fieldsCount<Body>()> result {};
+    std::size_t                                           next = 0;
     reflect::forEachField<Body>(
         [&](auto index)
         {
@@ -221,7 +270,7 @@ static_assert(not emptyVisited);
 constexpr int lastField64 = []
 {
     Body64 body {};
-    reflect::get<63>(body) = 63;
+    reflect::getField<63>(body) = 63;
     return body.field63;
 }();
 static_assert(lastField64 == 63);
@@ -234,17 +283,17 @@ constexpr bool body64Coverage = []
     reflect::forEachField<Body64>(
         [&](auto index)
         {
-            constexpr auto current      = decltype(index)::value;
-            okay                        = okay and current == expected;
-            okay                        = okay and std::same_as<reflect::FieldType<current, Body64>, int>;
-            reflect::get<current>(body) = static_cast<int>(current);
+            constexpr auto current           = decltype(index)::value;
+            okay                             = okay and current == expected;
+            okay                             = okay and std::same_as<reflect::FieldType<current, Body64>, int>;
+            reflect::getField<current>(body) = static_cast<int>(current);
             ++expected;
         });
     reflect::forEachField<Body64>(
         [&](auto index)
         {
             constexpr auto current = decltype(index)::value;
-            okay                   = okay and reflect::get<current>(body) == static_cast<int>(current);
+            okay                   = okay and reflect::getField<current>(body) == static_cast<int>(current);
         });
     return okay and expected == 64;
 }();
@@ -253,39 +302,58 @@ static_assert(body64Coverage);
 void testAccess()
 {
     Body body {.number = 41, .text = "hello"};
-    reflect::get<0>(body) = 42;
-    reflect::get<1>(body).push_back('!');
-    check(body.number == 42, "get<0> mutates the first field");
-    check(body.text == "hello!", "get<1> mutates the second field");
+    reflect::getField<0>(body) = 42;
+    reflect::getField<1>(body).push_back('!');
+    check(body.number == 42, "getField<0> mutates the first field");
+    check(body.text == "hello!", "getField<1> mutates the second field");
 
     const Body& constBody = body;
-    check(reflect::get<0>(constBody) == 42, "get reads a const field");
-    check(reflect::get<1>(constBody) == "hello!", "get reads a const string field");
+    check(reflect::getField<0>(constBody) == 42, "getField reads a const field");
+    check(reflect::getField<1>(constBody) == "hello!", "getField reads a const string field");
 
-    std::string moved = reflect::get<1>(std::move(body));
-    check(moved == "hello!", "get forwards an rvalue field");
+    std::string moved = reflect::getField<1>(std::move(body));
+    check(moved == "hello!", "getField forwards an rvalue field");
+}
+
+void testFieldsView()
+{
+    Body body {.number = 1, .text = "a"};
+    auto refs         = reflect::fields(body);
+    std::get<0>(refs) = 10;
+    std::get<1>(refs).push_back('!');
+    check(body.number == 10, "fields returns mutable references");
+    check(body.text == "a!", "fields exposes string field mutation");
+
+    const Body& constBody = body;
+    auto        constRefs = reflect::fields(constBody);
+    check(std::get<0>(constRefs) == 10, "fields keeps constness");
+    check(std::get<1>(constRefs) == "a!", "fields exposes a const string field");
+
+    auto        moved = reflect::fields(std::move(body));
+    std::string text  = std::get<1>(std::move(moved));
+    check(text == "a!", "fields preserves rvalue field category");
 }
 
 void testConstFields()
 {
     ConstFields body {.number = 42, .text = "const"};
-    check(reflect::get<0>(body) == 42, "get reads a const int field");
-    check(reflect::get<1>(body) == "const", "get reads a const string field");
+    check(reflect::getField<0>(body) == 42, "getField reads a const int field");
+    check(reflect::getField<1>(body) == "const", "getField reads a const string field");
 }
 
 void testOptionalField()
 {
     OptionalBody body {.id = 1, .maybe = 5};
-    auto&        maybe = reflect::get<1>(body);
-    check(maybe.has_value() and *maybe == 5, "get accesses a std::optional field");
+    auto&        maybe = reflect::getField<1>(body);
+    check(maybe.has_value() and *maybe == 5, "getField accesses a std::optional field");
 }
 
 void testMoveOnly()
 {
     MoveBody body {.owned = std::make_unique<int>(5), .tag = 7};
-    auto     owned = reflect::get<0>(std::move(body));
-    check(owned != nullptr and *owned == 5, "get moves a move-only field");
-    check(reflect::get<1>(body) == 7, "get leaves an unrelated field intact");
+    auto     owned = reflect::getField<0>(std::move(body));
+    check(owned != nullptr and *owned == 5, "getField moves a move-only field");
+    check(reflect::getField<1>(body) == 7, "getField leaves an unrelated field intact");
 }
 
 void testForEach()
@@ -298,15 +366,15 @@ void testForEach()
             ++visited;
             if constexpr (decltype(index)::value == 0)
             {
-                reflect::get<0>(body) += 10;
+                reflect::getField<0>(body) += 10;
             }
             else
             {
-                reflect::get<1>(body).push_back('!');
+                reflect::getField<1>(body).push_back('!');
             }
         });
     check(visited == 2, "forEachField visits every field once");
-    check(body.number == 11, "forEachField can mutate through get");
+    check(body.number == 11, "forEachField can mutate through getField");
     check(body.text == "a!", "forEachField can mutate string fields");
 }
 }  // namespace
@@ -314,6 +382,7 @@ void testForEach()
 int main()
 {
     testAccess();
+    testFieldsView();
     testConstFields();
     testOptionalField();
     testMoveOnly();
