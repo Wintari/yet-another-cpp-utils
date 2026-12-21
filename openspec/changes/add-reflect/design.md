@@ -47,13 +47,13 @@ constexpr void forEachField(VisitorT visitor) noexcept;
 
 Для простого агрегата число полей определяется aggregate initialization probing: `detail::AnyValue` умеет неявно конвертироваться в любой тип, а рекурсивный `requires { T{ArgsT{}...}; }` и `requires { T{ArgsT{}..., AnyValue{}}; }` ищет максимальное число инициализаторов. Рекурсия ограничена 64 аргументами; если тип не удаётся инициализировать (например, из-за ссылочного поля), срабатывает `static_assert`, а не бесконечная инстанциация. Этот подход не требует имён, `source_location`, PFR или рефлексии компилятора.
 
-В отличие от `qlibs/reflect`, base-классы не поддерживаются. После подсчёта `fieldCount` проверяет `detail::FieldsBindable<Body, count>`: `detail::visitFields` со structured bindings должен связать ровно `count` полей. Тем самым union, base-классы, direct-массивы, ссылки и bit-field отвергаются на этапе компиляции, а не дают правдоподобно неверное число полей.
+В отличие от `qlibs/reflect`, base-классы не поддерживаются. После подсчёта `fieldCount` проверяет `detail::FieldsBindable<Body, count>`: `detail::visitFields` со structured bindings должен связать ровно `count` полей. Тем самым union, base-классы с собственными полями, direct-массивы, ссылки и bit-field отвергаются на этапе компиляции, а не дают правдоподобно неверное число полей. Дополнительно `fieldCount` требует `std::is_class_v<Body>`, а `FieldCountProbe` отвергает direct-массивы, даже если flatten-счётчик совпал с числом полей. Известное ограничение: класс без собственных полей с единственным base может структурироваться через унаследованные поля и не гарантированно диагностируется; он вне контракта.
 
 Альтернативы: Boost.PFR/Describe (внешняя зависимость, лишняя функциональность), `qlibs/reflect` целиком (тянет `source_location`, offset, enum, 64-полевые visit-overloads), ручные списки полей (не рефлексия). Выбран минимальный собственный слой.
 
 ### Доступ по индексу
 
-Число полей `N` выбирает одну из 65 перегрузок `detail::visitFields` (0..64) со structured binding `auto&& [field0, ...] = std::forward<BodyT>(body);`. `get<Index>` передаёт туда `detail::FieldSelector<Index>`; `visitFields` пробрасывает поля через `detail::forwardField<BodyT>`, сохраняя cv/ref-категорию родителя, а `selectField<Index>` выбирает нужное поле. Отдельных специализаций на каждую пару `(Index, N)` нет — только по `N`.
+Число полей `N` выбирает одну из 65 перегрузок `detail::visitFields` (0..64) со structured binding `auto&& [field0, ...] = std::forward<BodyT>(body);`. `get<Index>` передаёт туда `detail::FieldSelector<Index>`; `visitFields` пробрасывает поля через `detail::forwardField<BodyT>`, сохраняя cv/ref-категорию родителя, а `FieldSelector<Index>` получает нужное поле через `std::get<Index>(std::forward_as_tuple(...))`. Отдельных специализаций на каждую пару `(Index, N)` нет — только по `N`.
 
 `forEachField` использует `std::make_index_sequence<fieldCount<BodyT>()>` и fold expression поверх visitor; это compile-time обход без runtime-счётчика. Посетитель передаётся по значению и вызывается как lvalue.
 
@@ -69,11 +69,11 @@ constexpr void forEachField(VisitorT visitor) noexcept;
 
 ### Интеграция
 
-Новая библиотека `libs/reflect`: `include/yautils/reflect.hpp`, `tests/reflect_tests.cpp`, `tests/compile_fail/*`, `CMakeLists.txt`, README. В корневом `CMakeLists.txt` добавляется `cpp_utils_declare_library(reflect)`. CMake-цель получает `-fno-exceptions -fno-rtti` как `expected`; тесты запускаются через `cpp_utils_add_test`, install — через `cpp_utils_install`. Негативные compile-time случаи — отдельные `.cpp` в `tests/compile_fail`, зарегистрированные как CTest-тесты с `WILL_FAIL`.
+Новая библиотека `libs/reflect`: `include/yautils/reflect.hpp`, `tests/reflect_tests.cpp`, `tests/compile_fail/*`, `tests/run_compile_fail.cmake`, `CMakeLists.txt`, README. В корневом `CMakeLists.txt` добавляется `cpp_utils_declare_library(reflect)`. CMake-цель получает `-fno-exceptions -fno-rtti` как `expected`; тесты запускаются через `cpp_utils_add_test`, install — через `cpp_utils_install`. Негативные compile-time случаи — отдельные `.cpp` в `tests/compile_fail`; CTest запускает `tests/run_compile_fail.cmake`, который требует и ненулевой результат компиляции, и наличие `static assertion failed` в диагностике.
 
 ### Тесты
 
-Тесты пишутся до реализации (spec → test → code): `static_assert` для `fieldCount`/`FieldType`/категорий `get`/`noexcept`, compile-time массив индексов из `forEachField`, runtime-проверка мутации через `get`, const/rvalue-случаи, пустой агрегат, 64 поля (все индексы), типы-обёртки, `std::optional`, move-only, const/volatile поля и граничные типы. Отрицательные compile-time случаи (>64, неверный индекс, `FieldType` с неверным индексом, неагрегат, array/union/base/bit-field/reference/private) — отдельные файлы `tests/compile_fail` с CTest `WILL_FAIL`.
+Тесты пишутся до реализации (spec → test → code): `static_assert` для `fieldCount`/`FieldType`/категорий `get`/`noexcept`, compile-time массив индексов из `forEachField`, runtime-проверка мутации через `get`, const/rvalue-случаи, пустой агрегат, 64 поля (все индексы), типы-обёртки, `std::optional`, move-only, const/volatile поля и граничные типы. Отрицательные compile-time случаи (>64, неверный индекс, `FieldType` с неверным индексом, неагрегат, array/union/base/bit-field/reference/private) — отдельные файлы `tests/compile_fail`, проверяемые `run_compile_fail.cmake` (нулевой результат запрещён, ожидается `static assertion failed`).
 
 ## Risks / Trade-offs
 
@@ -81,4 +81,5 @@ constexpr void forEachField(VisitorT visitor) noexcept;
 - 64 overload-специализаций — много текста; они генерируются детерминированно, а тест с 64 полями защищает от рассинхронизации.
 - Без имён диагностика ссылается на индексы; это осознанная плата за отсутствие `source_location`.
 - Ограничение 64 и отсутствие base-классов могут когда-нибудь стать тесными; расширение потребует правки реализации и тестов, но публичный API это переживёт.
+- Класс без собственных полей с единственным base неотличим надёжно от плоского агрегата в рамках C++20-приёма; такая форма вне контракта и не гарантированно диагностируется (см. `README.md`).
 - Компиляция 64-overload шаблонов добавляет небольшой compile-time налог; это цена header-only подхода без внешних зависимостей.

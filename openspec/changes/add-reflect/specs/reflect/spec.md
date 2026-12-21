@@ -60,7 +60,7 @@
 
 ### Requirement: Supported aggregates and field limit
 
-A supported aggregate SHALL be a non-union class aggregate with `0..64` direct public non-static data members, no base classes, no bit-fields and no direct array or reference fields. The library MUST reject field indices outside `0..fieldCount<Body>() - 1` and MUST diagnose any other aggregate shape at compile time rather than returning a field count.
+A supported aggregate SHALL be a non-union class aggregate with 0..64 direct public non-static data members, no base classes, no bit-fields and no direct array or reference fields. The library MUST reject out-of-range field indices and MUST diagnose unsupported shapes exposed by aggregate initialization and structured bindings. A class with no direct data members whose members come only from one base is outside the contract and not guaranteed to be diagnosed.
 
 #### Scenario: Maximum supported field count
 - **WHEN** `Body` is a simple aggregate with exactly 64 fields
@@ -75,8 +75,12 @@ A supported aggregate SHALL be a non-union class aggregate with `0..64` direct p
 - **THEN** the program is ill-formed with a compile-time diagnostic
 
 #### Scenario: Unsupported aggregate shape
-- **WHEN** reflection is used on a union, an aggregate with a base class, a non-public data member, a direct array or reference field, or a bit-field
+- **WHEN** reflection is used on a union, an aggregate with a base class and its own data members, a non-public data member, a direct array or reference field, or a bit-field
 - **THEN** the program is ill-formed with a compile-time diagnostic and no field count is returned
+
+#### Scenario: Base-only limitation
+- **WHEN** `Body` is a class with no direct data members whose members come only from a single base class
+- **THEN** this shape is outside the supported contract; inherited members may be reflected instead of producing a diagnostic
 
 ### Requirement: Compile-time, noexcept and no-RTTI operation
 

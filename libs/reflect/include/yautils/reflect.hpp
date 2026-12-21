@@ -527,6 +527,8 @@ struct FieldCountProbe
     template <class... FieldsT>
     constexpr void operator()(FieldsT&&... fields) const noexcept
     {
+        static_assert((not std::is_array_v<std::remove_reference_t<FieldsT>> and ...),
+                      "yautils::reflect does not support direct array fields");
         (static_cast<void>(std::forward<FieldsT>(fields)), ...);
     }
 };
@@ -540,7 +542,8 @@ template <class BodyT>
 [[nodiscard]] consteval std::size_t fieldCount() noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
-    static_assert(std::is_aggregate_v<Body>, "yautils::reflect requires a simple aggregate type");
+    static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
+                  "yautils::reflect requires a non-union class aggregate type");
     constexpr auto count = detail::fieldCountImpl<Body>();
     static_assert(count <= 64, "yautils::reflect supports at most 64 fields");
     if constexpr (count <= 64)
@@ -556,7 +559,8 @@ template <std::size_t Index, class BodyT>
 [[nodiscard]] constexpr decltype(auto) get(BodyT&& body) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
-    static_assert(std::is_aggregate_v<Body>, "yautils::reflect::get requires a simple aggregate type");
+    static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
+                  "yautils::reflect::get requires a non-union class aggregate type");
     static_assert(Index < fieldCount<Body>(), "yautils::reflect::get index is out of range");
     return detail::visitFields(detail::FieldSelector<Index> {},
                                std::forward<BodyT>(body),
@@ -579,7 +583,8 @@ template <class BodyT, class VisitorT>
 constexpr void forEachField(VisitorT visitor) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
-    static_assert(std::is_aggregate_v<Body>, "yautils::reflect::forEachField requires a simple aggregate type");
+    static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
+                  "yautils::reflect::forEachField requires a non-union class aggregate type");
     detail::forEachFieldImpl<Body>(visitor, std::make_index_sequence<fieldCount<Body>()> {});
 }
 }  // namespace yautils::reflect
