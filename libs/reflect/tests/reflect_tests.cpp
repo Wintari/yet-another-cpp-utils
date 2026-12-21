@@ -240,6 +240,9 @@ static_assert(std::same_as<decltype(reflect::getField<1>(std::declval<ConstField
 static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<VolatileFields&>())), volatile int&>);
 
 static_assert(noexcept(reflect::fieldsCount<Body>()));
+static_assert(noexcept(reflect::fields(std::declval<Body&>())));
+static_assert(noexcept(reflect::fields(std::declval<const Body&>())));
+static_assert(noexcept(reflect::fields(std::declval<Body&&>())));
 static_assert(noexcept(reflect::getField<0>(std::declval<Body&>())));
 static_assert(noexcept(reflect::forEachField<Body>([](auto) noexcept {})));
 static_assert(std::same_as<decltype(reflect::forEachField<Body>([](auto) noexcept {})), void>);
