@@ -181,6 +181,7 @@ struct Body64
     int field63;
 };
 
+static_assert(reflect::maxFields == 64);  // the test suite assumes the default CPP_UTILS_REFLECT_MAX_FIELDS
 static_assert(reflect::fieldsCount<Empty>() == 0);
 static_assert(reflect::fieldsCount<Body>() == 2);
 static_assert(reflect::fieldsCount<Outer>() == 2);

@@ -24,6 +24,6 @@
 
 ## Impact
 
-- Новые файлы — `libs/expected/{CMakeLists.txt,README.md,include/yautils/expected.hpp,tests/expected_tests.cpp}`; используется существующий `cpp_utils.cmake`.
+- Новые файлы — `libs/expected/{CMakeLists.txt,README.md,include/yautils/expected.hpp,tests/expectedTests.cpp}`; используется существующий `cppUtils.cmake`.
 - Внешних зависимостей нет; код требует C++20 и `-fno-exceptions`.
 - Публичный API — в namespace `yautils`; README/AGENTS/CMake обновятся под первую библиотеку.

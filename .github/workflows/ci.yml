@@ -70,14 +70,14 @@ jobs:
         run: >
           clang-format --style=file --dry-run -Werror
           libs/expected/include/yautils/expected.hpp
-          libs/expected/tests/expected_tests.cpp
+          libs/expected/tests/expectedTests.cpp
           libs/reflect/include/yautils/reflect.hpp
-          libs/reflect/tests/reflect_tests.cpp
+          libs/reflect/tests/reflectTests.cpp
       - name: Run clang-tidy
         run: >
           clang-tidy-18 -p build
-          libs/expected/tests/expected_tests.cpp
-          libs/reflect/tests/reflect_tests.cpp
+          libs/expected/tests/expectedTests.cpp
+          libs/reflect/tests/reflectTests.cpp
           --warnings-as-errors=*
       - name: Run cppcheck
-        run: python3 run_cppcheck.py --build-dir build
+        run: python3 runCppcheck.py --build-dir build

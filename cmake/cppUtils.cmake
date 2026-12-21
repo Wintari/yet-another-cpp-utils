@@ -186,7 +186,7 @@ function(cpp_utils_install_package)
   set(_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/cpp_utils")
   install(EXPORT cpp_utilsTargets NAMESPACE cpp_utils:: FILE cpp_utils-targets.cmake DESTINATION "${_cmake_dir}")
   configure_package_config_file(
-    "${CPP_UTILS_CMAKE_DIR}/cpp_utils-config.cmake.in"
+    "${CPP_UTILS_CMAKE_DIR}/cppUtilsConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/cpp_utils-config.cmake"
     INSTALL_DESTINATION "${_cmake_dir}"
   )

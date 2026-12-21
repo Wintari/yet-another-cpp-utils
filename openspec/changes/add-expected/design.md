@@ -2,7 +2,7 @@
 
 ## Context
 
-Мотивация — в `proposal.md`, контракт — в `specs/expected/spec.md`. Проект уже задаёт C++20 через `cpp_utils.cmake` (`cxx_std_20`), использует clang64 23.1.8 и header-only библиотеки. Нужна первая библиотека в `libs/expected` без внешних зависимостей; исключения в проекте запрещены.
+Мотивация — в `proposal.md`, контракт — в `specs/expected/spec.md`. Проект уже задаёт C++20 через `cppUtils.cmake` (`cxx_std_20`), использует clang64 23.1.8 и header-only библиотеки. Нужна первая библиотека в `libs/expected` без внешних зависимостей; исключения в проекте запрещены.
 
 ## Goals / Non-Goals
 
@@ -39,7 +39,7 @@
 
 ### CMake
 
-Объявления библиотек — прямо в корневом `CMakeLists.txt`: `cpp_utils_declare_library(expected)` (отдельного `libraries.cmake` нет). `libs/expected/CMakeLists.txt` вызывает `cpp_utils_library(expected)`, `cpp_utils_add_test(expected tests/expected_tests.cpp)`, `cpp_utils_install(expected)`. C++ namespace — `yautils`; CMake-хелперы и target остаются с префиксом `cpp_utils` как часть существующего модуля. CMake-файлы — в нижнем регистре: `cmake/cpp_utils.cmake`, `cmake/cpp_utils-config.cmake.in`; устанавливаемые имена пакета — `cpp_utils-config.cmake`, `cpp_utils-config-version.cmake`, `cpp_utils-targets.cmake`. К `cpp_utils_expected` добавляется `-fno-exceptions` для Clang/GNU.
+Объявления библиотек — прямо в корневом `CMakeLists.txt`: `cpp_utils_declare_library(expected)` (отдельного `libraries.cmake` нет). `libs/expected/CMakeLists.txt` вызывает `cpp_utils_library(expected)`, `cpp_utils_add_test(expected tests/expectedTests.cpp)`, `cpp_utils_install(expected)`. C++ namespace — `yautils`; CMake-хелперы и target остаются с префиксом `cpp_utils` как часть существующего модуля. CMake-файлы — в нижнем регистре: `cmake/cppUtils.cmake`, `cmake/cppUtilsConfig.cmake.in`; устанавливаемые имена пакета — `cpp_utils-config.cmake`, `cpp_utils-config-version.cmake`, `cpp_utils-targets.cmake`. К `cpp_utils_expected` добавляется `-fno-exceptions` для Clang/GNU.
 
 ## Risks / Trade-offs
 
