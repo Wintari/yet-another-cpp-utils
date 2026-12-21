@@ -31,7 +31,7 @@
 - [x] 5.2 Remove the excessive `ExpectedErrorConstructible` requirement from all four `Expected<void, ErrorT>::orElse` overloads; add an error-type-changing void orElse test.
 - [x] 5.3 Make `map`/`mapError` accept reference-returning callbacks by decaying the callback result; strengthen result constraints with constructibility checks and add compile-time coverage.
 - [x] 5.4 Make `Expected<void, ErrorT>::operator*` enforce its precondition; fix the errorOr fallback template-parameter name and the remaining template-placeholder mention in README.
-- [x] 5.5 Move `cpp_utils_declare_library(expected)` into the root `CMakeLists.txt`, remove `cmake/libraries.cmake`, and use lowercase CMake package/module filenames (`cppUtils.cmake`, `cppUtilsConfig.cmake.in`, `cpp_utils-targets.cmake`); verify install + find_package.
+- [x] 5.5 Move `cpp_utils_declare_library(expected)` into the root `CMakeLists.txt`, remove `cmake/libraries.cmake`, and use camelCase for project CMake files (`cppUtils.cmake`, `cppUtilsConfig.cmake.in`) and keep CMake package install filenames `cpp_utils-*` by convention; verify install + find_package.
 - [x] 5.6 Record the spec -> test -> code workflow explicitly in AGENTS.md, OpenSpec config and README.
 - [x] 5.7 Re-run the full check set, commit and push to PR #1, then request a subagent re-review.
 

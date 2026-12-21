@@ -59,7 +59,7 @@ openspec validate --all
 
 CI также запускает job `lint` (Ubuntu 24.04) с зафиксированными `clang-format` 23.1.8 (pip), `clang-tidy-18` 18.1.3-1ubuntu1 и `cppcheck` 2.23.0 (собирается из тега исходников): форматирование, clang-tidy с `--warnings-as-errors=*` и `runCppcheck.py`.
 
-Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32`. Значение доступно как `yautils::reflect::maxFields`; generated header лежит в build и ставится вместе с библиотекой.
+Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32` (для нестандартного значения — отдельная build-директория с `BUILD_TESTING=OFF`; тесты рассчитаны на 64). Значение доступно как `yautils::reflect::maxFields`; generated header лежит в build и ставится вместе с библиотекой.
 
 ## Ссылки
 

@@ -59,9 +59,9 @@ yautils::reflect::forEachField<Body>([](auto index) {
 Максимум полей задаётся cache-переменной `CPP_UTILS_REFLECT_MAX_FIELDS` (по умолчанию 64):
 
 ```powershell
-cmake -S . -B build -G Ninja -DCPP_UTILS_REFLECT_MAX_FIELDS=32
+cmake -S . -B build-max32 -G Ninja -DBUILD_TESTING=OFF -DCPP_UTILS_REFLECT_MAX_FIELDS=32
 ```
 
 CMake передаёт значение как define `YAUTILS_REFLECT_MAX_FIELDS`, `reflect.hpp` объявляет `inline constexpr std::size_t maxFields` и сразу делает `#undef`. Генератор покрывает перегрузки `0..maxFields`.
 
-Тесты: `libs/reflect/tests/reflectTests.cpp`; negative compile-time кейсы — `libs/reflect/tests/compileFail/`. Запуск: `ctest --test-dir build --output-on-failure`. Штатный набор тестов рассчитан на лимит по умолчанию 64.
+Тесты: `libs/reflect/tests/reflectTests.cpp`; negative compile-time кейсы — `libs/reflect/tests/compileFail/`. Запуск: `ctest --test-dir build --output-on-failure`. Штатный набор тестов рассчитан на лимит по умолчанию 64; для нестандартного значения бери отдельную build-директорию с `BUILD_TESTING=OFF` или делай свой smoke.
