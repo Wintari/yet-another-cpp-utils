@@ -27,6 +27,11 @@ std::get<0>(refs) += 1;  // mutable tuple of field references
 yautils::reflect::forEachField(body, [](auto&... fields) {
     // fields are references to all fields in declaration order
 });
+
+yautils::reflect::forEachFieldIndex<Body>([](auto index) {
+    constexpr auto fieldIndex = decltype(index)::value;
+    // fieldIndex is the std::size_t index of this field
+});
 ```
 
 ## API
@@ -38,8 +43,9 @@ yautils::reflect::forEachField(body, [](auto&... fields) {
 - `FieldType<Index, Body>` — объявленный тип поля без cvref; это `std::tuple_element_t<Index, FieldsTuple<Body>>`.
 - `getField<Index>(body)` — ссылка на поле с сохранением cv/ref-категории `body`; эквивалент `std::get<Index>(fields(body))`.
 - `forEachField(body, visitor)` — тонкая обёртка над `std::apply(visitor, fields(body))`: один вызов visitor’а со всеми ссылками на поля в порядке объявления; возвращает результат visitor’а.
+- `forEachFieldIndex<Body>(visitor)` — type-level обход без объекта: передаёт `visitor(std::integral_constant<std::size_t, Index>{})` для каждого поля в порядке объявления; возвращает `void`.
 
-Все операции — `noexcept` и пригодны для вычисления на этапе компиляции; target собирается с `-fno-exceptions -fno-rtti`. `FieldsTuple`/`FieldType` — alias; `fields`, `getField` и `forEachField` — `constexpr`. `forEachField` сохраняет категории visitor’а и полей; `fields(body)` возвращает tuple ссылок, поэтому его нельзя хранить дольше самого `body`.
+Все операции — `noexcept` и пригодны для вычисления на этапе компиляции; target собирается с `-fno-exceptions -fno-rtti`. `FieldsTuple`/`FieldType` — alias; `fields`, `getField`, `forEachField` и `forEachFieldIndex` — `constexpr`. `forEachField` сохраняет категории visitor’а и полей; `forEachFieldIndex` принимает visitor по значению и вызывает его как lvalue; `fields(body)` возвращает tuple ссылок, поэтому его нельзя хранить дольше самого `body`.
 
 ## Ограничения
 

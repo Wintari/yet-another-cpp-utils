@@ -82,6 +82,18 @@
 - **WHEN** `forEachField` is invoked for an aggregate with zero fields
 - **THEN** the visitor is invoked once with no arguments
 
+### Requirement: Field index iteration
+
+`yautils::reflect::forEachFieldIndex<Body>(visitor)` SHALL invoke the visitor exactly once per field in declaration order, passing `std::integral_constant<std::size_t, Index>` for each index. It SHALL return `void`, be usable in a constant expression and be `noexcept`. The visitor SHALL be taken by value and invoked as an lvalue.
+
+#### Scenario: Compile-time index sequence
+- **WHEN** `forEachFieldIndex<Body>` is invoked with a generic lambda that records each index
+- **THEN** the recorded indices are `0, 1, ..., fieldsCount<Body>() - 1` in that order
+
+#### Scenario: Empty aggregate
+- **WHEN** `forEachFieldIndex` is invoked for an aggregate with zero fields
+- **THEN** the visitor is not invoked
+
 ### Requirement: Configurable field limit
 
 `yautils::reflect::maxFields` SHALL be a public `inline constexpr std::size_t` configured by the CMake cache option `CPP_UTILS_REFLECT_MAX_FIELDS`, defaulting to 64. The generated field-access overloads SHALL cover `0..maxFields`, and an aggregate with more than `maxFields` fields SHALL be diagnosed at compile time.
@@ -127,7 +139,7 @@ A supported aggregate SHALL be a non-union class aggregate with 0..maxFields dir
 All operations provided by the reflection interface SHALL be `noexcept` and usable in constant expressions. The library MUST compile and be usable with `-fno-exceptions` and `-fno-rtti`, and MUST NOT depend on RTTI, `source_location` or compiler-specific type names.
 
 #### Scenario: Constant evaluation and noexcept
-- **WHEN** `fieldsCount`, `fields`, `getField` and `forEachField` are used in `static_assert`/`constexpr` contexts or checked with `noexcept`
+- **WHEN** `fieldsCount`, `fields`, `getField`, `forEachField` and `forEachFieldIndex` are used in `static_assert`/`constexpr` contexts or checked with `noexcept`
 - **THEN** they are valid constant expressions and are declared `noexcept`
 
 #### Scenario: No RTTI
