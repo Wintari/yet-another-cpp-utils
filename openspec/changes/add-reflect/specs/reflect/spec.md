@@ -2,29 +2,49 @@
 
 ## Purpose
 
-Минимальная compile-time рефлексия агрегата: получить количество полей, тип поля, ссылку на поле по индексу и обойти поля по индексам без имён, offset и runtime-состояния.
+Минимальная compile-time рефлексия агрегата: получить число полей, tuple-представление ссылок на поля, типы полей, доступ по индексу и обход полей по индексам без имён, offset и runtime-состояния.
 
 ## ADDED Requirements
 
 ### Requirement: Field count
 
-`yautils::reflect::fieldCount<Body>()` SHALL be usable in a constant expression and, for a supported aggregate, SHALL return the number of direct public non-static data members of `Body` as `std::size_t`. The count SHALL reflect the member declaration order basis (index 0 is the first field).
+`yautils::reflect::fieldsCount<Body>()` SHALL be usable in a constant expression and, for a supported aggregate, SHALL return the number of direct public non-static data members of `Body` as `std::size_t`. The count SHALL reflect the member declaration order basis (index 0 is the first field).
 
 #### Scenario: Aggregate count
 - **WHEN** `Body` is a simple aggregate with two data members
-- **THEN** `fieldCount<Body>()` is 2
+- **THEN** `fieldsCount<Body>()` is 2
 
 #### Scenario: Empty aggregate
 - **WHEN** `Body` is an empty aggregate
-- **THEN** `fieldCount<Body>()` is 0
+- **THEN** `fieldsCount<Body>()` is 0
 
-### Requirement: Field type by index
+### Requirement: Field tuple view
 
-`yautils::reflect::FieldType<Index, Body>` SHALL name the declared type of the `Index`-th direct data member, with top-level cv/ref removed, for every `0 <= Index < fieldCount<Body>()`.
+`yautils::reflect::fields(body)` SHALL return a `std::tuple` of references to the direct public non-static data members of `body` in declaration order. It SHALL preserve cv-qualification and value category: an lvalue yields `std::tuple<FieldType&...>`, a const lvalue yields const lvalue references, an rvalue yields rvalue references, and a const rvalue yields const rvalue references. It SHALL be usable in a constant expression and `noexcept`.
+
+#### Scenario: Mutable lvalue tuple view
+- **WHEN** a non-const aggregate lvalue is passed to `fields` and an element of the returned tuple is assigned
+- **THEN** the corresponding member of the original aggregate has the new value
+
+#### Scenario: Const tuple view
+- **WHEN** a const aggregate is passed to `fields`
+- **THEN** the tuple element type is a const reference to the field type
+
+#### Scenario: Rvalue tuple view
+- **WHEN** an rvalue aggregate is passed to `fields`
+- **THEN** the tuple element type is an rvalue reference to the field type and can be moved from
+
+#### Scenario: Empty tuple view
+- **WHEN** `body` is an empty aggregate
+- **THEN** `fields(body)` returns `std::tuple<>`
+
+### Requirement: Field type and tuple of field types
+
+`yautils::reflect::FieldType<Index, Body>` SHALL name the declared type of the `Index`-th direct data member, with top-level cv/ref removed, for every `0 <= Index < fieldsCount<Body>()`. `yautils::reflect::FieldsTuple<Body>` SHALL name the `std::tuple` of those types in declaration order; its size SHALL equal `fieldsCount<Body>()` and its `Index`-th element SHALL be `FieldType<Index, Body>`. cvref on `Body` SHALL be ignored by both aliases.
 
 #### Scenario: Distinct field types
 - **WHEN** `Body` has fields of types `int` and `std::string` in that order
-- **THEN** `FieldType<0, Body>` is `int` and `FieldType<1, Body>` is `std::string`
+- **THEN** `FieldType<0, Body>` is `int`, `FieldType<1, Body>` is `std::string`, and `FieldsTuple<Body>` is `std::tuple<int, std::string>`
 
 #### Scenario: Same field type repeated
 - **WHEN** adjacent fields have the same wrapper type
@@ -32,27 +52,27 @@
 
 ### Requirement: Field access by index
 
-`yautils::reflect::get<Index>(body)` SHALL return a reference to the `Index`-th direct data member and SHALL preserve the cv-qualification and value category of `body`: an lvalue yields a field lvalue, a const lvalue yields a const field lvalue, an rvalue yields a field rvalue, and a const rvalue yields a const field rvalue.
+`yautils::reflect::getField<Index>(body)` SHALL return a reference to the `Index`-th direct data member and SHALL preserve the cv-qualification and value category of `body`: an lvalue yields a field lvalue, a const lvalue yields a const field lvalue, an rvalue yields a field rvalue, and a const rvalue yields a const field rvalue. It SHALL be equivalent to `std::get<Index>(fields(body))` and `noexcept`.
 
 #### Scenario: Mutating through an lvalue field reference
-- **WHEN** a non-const aggregate lvalue is passed to `get<Index>` and the returned reference is assigned
+- **WHEN** a non-const aggregate lvalue is passed to `getField<Index>` and the returned reference is assigned
 - **THEN** the corresponding member of the original aggregate has the new value
 
 #### Scenario: Const access
-- **WHEN** a const aggregate is passed to `get<Index>`
+- **WHEN** a const aggregate is passed to `getField<Index>`
 - **THEN** the expression type is a const reference to the field type
 
 #### Scenario: Rvalue access
-- **WHEN** an rvalue aggregate is passed to `get<Index>`
+- **WHEN** an rvalue aggregate is passed to `getField<Index>`
 - **THEN** the expression type is an rvalue reference to the field type
 
 ### Requirement: Field iteration
 
-`yautils::reflect::forEachField<Body>(visitor)` SHALL invoke `visitor` exactly once for every field, in declaration order, passing `std::integral_constant<std::size_t, Index>` for each index. The function SHALL be usable in a constant expression and SHALL return `void`.
+`yautils::reflect::forEachField<Body>(visitor)` SHALL invoke `visitor` exactly once for every field, in declaration order, passing `std::integral_constant<std::size_t, Index>` for each index. It SHALL return `void`, be usable in a constant expression, and be `noexcept`. The visitor SHALL be taken by value and invoked as an lvalue.
 
 #### Scenario: Compile-time index sequence
 - **WHEN** `forEachField<Body>` is invoked with a generic lambda that records each `Index` in a constexpr array
-- **THEN** the recorded indices are `0, 1, ..., fieldCount<Body>() - 1` in that order
+- **THEN** the recorded indices are `0, 1, ..., fieldsCount<Body>() - 1` in that order
 
 #### Scenario: Empty aggregate
 - **WHEN** `forEachField` is invoked for an aggregate with zero fields
@@ -64,10 +84,10 @@ A supported aggregate SHALL be a non-union class aggregate with 0..64 direct pub
 
 #### Scenario: Maximum supported field count
 - **WHEN** `Body` is a simple aggregate with exactly 64 fields
-- **THEN** `fieldCount<Body>()` is 64 and `get<63>(body)` and `forEachField<Body>` operate on the last field
+- **THEN** `fieldsCount<Body>()` is 64 and `getField<63>(body)` and `forEachField<Body>` operate on the last field
 
 #### Scenario: Invalid index
-- **WHEN** `get<Index>` or `FieldType<Index, Body>` is used with `Index >= fieldCount<Body>()`
+- **WHEN** `getField<Index>` or `FieldType<Index, Body>` is used with `Index >= fieldsCount<Body>()`
 - **THEN** the program is ill-formed with a compile-time diagnostic
 
 #### Scenario: More than 64 fields
@@ -87,7 +107,7 @@ A supported aggregate SHALL be a non-union class aggregate with 0..64 direct pub
 All operations provided by the reflection interface SHALL be `noexcept` and usable in constant expressions. The library MUST compile and be usable with `-fno-exceptions` and `-fno-rtti`, and MUST NOT depend on RTTI, `source_location` or compiler-specific type names.
 
 #### Scenario: Constant evaluation and noexcept
-- **WHEN** `fieldCount`, `get` and `forEachField` are used in `static_assert`/`constexpr` contexts or checked with `noexcept`
+- **WHEN** `fieldsCount`, `fields`, `getField` and `forEachField` are used in `static_assert`/`constexpr` contexts or checked with `noexcept`
 - **THEN** they are valid constant expressions and are declared `noexcept`
 
 #### Scenario: No RTTI

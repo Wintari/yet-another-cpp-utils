@@ -7,8 +7,8 @@
 ## What Changes
 
 - Новая header-only библиотека `libs/reflect` с заголовком `include/yautils/reflect.hpp` в namespace `yautils::reflect`.
-- Публичный минимум: `fieldCount<Body>()`, `FieldType<Index, Body>`, `get<Index>(body)` и `forEachField<Body>(visitor)`.
-- Поддержка только простых агрегатов (public non-static data members, без базовых классов) и не более 64 полей; `get`/`forEachField` работают через compile-time индекс без offset и без стирания типа.
+- Публичный минимум: `fieldsCount<Body>()`, `FieldsTuple<Body>`, `FieldType<Index, Body>`, `fields(body)`, `getField<Index>(body)` и `forEachField<Body>(visitor)`.
+- Поддержка только простых агрегатов (public non-static data members, без базовых классов) и не более 64 полей; `fields` отдаёт tuple ссылок, а `getField`/`forEachField` работают через compile-time индекс без offset и без стирания типа.
 - Не входят имена/логирование (`memberName`, `typeName`, `enumName`), `source_location`, `offsetOf`/`sizeOf`/`alignOf`, enum-рефлексия, неагрегаты, codegen и интеграция с `expected`.
 - Добавить библиотеку `reflect` в корневой `CMakeLists.txt`, её CMake-цель/тест/install-шаг, README и тесты; обновить README/libs README/AGENTS при необходимости.
 

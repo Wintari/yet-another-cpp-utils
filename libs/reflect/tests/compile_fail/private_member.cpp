@@ -5,4 +5,4 @@ private:
     int hidden;
 };
 
-static_assert(yautils::reflect::fieldCount<Body>() == 1);
+static_assert(yautils::reflect::fieldsCount<Body>() == 1);
