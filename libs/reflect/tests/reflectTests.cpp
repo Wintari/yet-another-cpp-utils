@@ -1,4 +1,4 @@
-#include "yautils/reflect.hpp"
+﻿#include "yautils/reflect.hpp"
 
 #include <concepts>
 #include <cstddef>
@@ -110,6 +110,30 @@ struct BodyWithRequiredField
 {
     int           head;
     RequiredField tail;
+};
+
+struct RvalueOnlyVisitor
+{
+    void operator()([[maybe_unused]] int& number, [[maybe_unused]] std::string& text) && noexcept {}
+};
+
+struct LvalueOnlyVisitor
+{
+    void operator()([[maybe_unused]] int& number, [[maybe_unused]] std::string& text) & noexcept {}
+};
+
+struct MoveOnlyVisitor
+{
+    MoveOnlyVisitor()                                  = default;
+    MoveOnlyVisitor(const MoveOnlyVisitor&)            = delete;
+    MoveOnlyVisitor& operator=(const MoveOnlyVisitor&) = delete;
+    MoveOnlyVisitor(MoveOnlyVisitor&&)                 = default;
+    MoveOnlyVisitor& operator=(MoveOnlyVisitor&&)      = default;
+    ~MoveOnlyVisitor()                                 = default;
+
+    void operator()([[maybe_unused]] int& number, [[maybe_unused]] std::string& text) noexcept { ++state; }
+
+    int state = 0;
 };
 
 struct Body64
@@ -248,6 +272,34 @@ static_assert(noexcept(reflect::forEachField(std::declval<Body&>(), [](auto&&...
 static_assert(std::same_as<decltype(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept {})), void>);
 static_assert(
     std::same_as<decltype(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept { return 7; })), int>);
+
+static_assert(std::same_as<decltype(reflect::forEachField(std::declval<const Body&>(),
+                                                          [](const int&, const std::string&) noexcept {})),
+                           void>);
+static_assert(std::same_as<decltype(reflect::forEachField(std::declval<Body&&>(), [](auto&&...) noexcept {})), void>);
+
+constexpr bool forEachFieldRvalueCategories = []
+{
+    Outer outer {};
+    bool  okay = false;
+    reflect::forEachField(static_cast<Outer&&>(outer),
+                          [&](auto&& nested, auto&& tail)
+                          { okay = std::same_as<decltype(nested), Nested&&> and std::same_as<decltype(tail), int&&>; });
+    return okay;
+}();
+static_assert(forEachFieldRvalueCategories);
+
+static_assert(std::same_as<decltype(reflect::forEachField(std::declval<const Body&&>(),
+                                                          [](const int&&, const std::string&&) noexcept {})),
+                           void>);
+static_assert(std::same_as<decltype(reflect::forEachField(std::declval<volatile Body&>(),
+                                                          [](volatile int&, volatile std::string&) noexcept {})),
+                           void>);
+
+static_assert(requires { reflect::forEachField(std::declval<Body&>(), RvalueOnlyVisitor {}); });
+static_assert(not std::is_invocable_v<RvalueOnlyVisitor&, int&, std::string&>);
+static_assert(requires { reflect::forEachField(std::declval<Body&>(), std::declval<LvalueOnlyVisitor&>()); });
+static_assert(requires { reflect::forEachField(std::declval<Body&>(), MoveOnlyVisitor {}); });
 
 constexpr bool forEachFieldVisitsFields = []
 {
