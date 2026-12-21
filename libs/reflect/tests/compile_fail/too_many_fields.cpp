@@ -1,6 +1,7 @@
 #include "yautils/reflect.hpp"
 
-struct TooMany {
+struct TooMany
+{
     int field0;
     int field1;
     int field2;

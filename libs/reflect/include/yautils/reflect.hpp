@@ -372,6 +372,12 @@ consteval std::size_t checkedFieldsCount() noexcept
     {
         constexpr auto count = fieldsCountImpl<BodyT>();
         static_assert(count <= 64, "yautils::reflect supports at most 64 fields");
+        if constexpr (count == 0)
+        {
+            static_assert(
+                std::is_empty_v<BodyT>,
+                "yautils::reflect found zero fields for a non-empty aggregate; its first field cannot be probed");
+        }
         if constexpr (count <= 64)
         {
             static_assert(fieldsAreSupported<BodyT, count>(),
@@ -438,6 +444,10 @@ template <std::size_t Index, class BodyT>
     if constexpr (Index < fieldsCount<Body>())
     {
         return std::get<Index>(fields(std::forward<BodyT>(body)));
+    }
+    else
+    {
+        return;
     }
 }
 
