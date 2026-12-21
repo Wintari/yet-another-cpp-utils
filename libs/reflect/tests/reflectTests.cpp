@@ -1,6 +1,5 @@
 #include "yautils/reflect.hpp"
 
-#include <array>
 #include <concepts>
 #include <cstddef>
 #include <iostream>
@@ -245,31 +244,42 @@ static_assert(noexcept(reflect::fields(std::declval<Body&>())));
 static_assert(noexcept(reflect::fields(std::declval<const Body&>())));
 static_assert(noexcept(reflect::fields(std::declval<Body&&>())));
 static_assert(noexcept(reflect::getField<0>(std::declval<Body&>())));
-static_assert(noexcept(reflect::forEachField<Body>([](auto) noexcept {})));
-static_assert(std::same_as<decltype(reflect::forEachField<Body>([](auto) noexcept {})), void>);
+static_assert(noexcept(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept {})));
+static_assert(std::same_as<decltype(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept {})), void>);
+static_assert(
+    std::same_as<decltype(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept { return 7; })), int>);
 
-constexpr auto bodyIndices = []
+constexpr bool forEachFieldVisitsFields = []
 {
-    std::array<std::size_t, reflect::fieldsCount<Body>()> result {};
-    std::size_t                                           next = 0;
-    reflect::forEachField<Body>(
-        [&](auto index)
-        {
-            constexpr auto current = decltype(index)::value;
-            static_assert(std::same_as<decltype(index), std::integral_constant<std::size_t, current>>);
-            result.at(next++) = current;
-        });
-    return result;
+    Outer outer {
+        .nested = {.left = 1, .right = 2},
+        .tail   = 3,
+    };
+    int sum = 0;
+    reflect::forEachField(outer,
+                          [&](Nested& nested, int& tail)
+                          {
+                              sum          = nested.left + nested.right + tail;
+                              nested.left += 10;
+                              tail        += 20;
+                          });
+    return sum == 6 and outer.nested.left == 11 and outer.tail == 23;
 }();
-static_assert(bodyIndices == std::array<std::size_t, 2> {0, 1});
+static_assert(forEachFieldVisitsFields);
 
 constexpr bool emptyVisited = []
 {
-    bool called = false;
-    reflect::forEachField<Empty>([&](auto) { called = true; });
+    Empty empty {};
+    bool  called = false;
+    reflect::forEachField(empty,
+                          [&](auto&&... fields)
+                          {
+                              static_assert(sizeof...(fields) == 0);
+                              called = true;
+                          });
     return called;
 }();
-static_assert(not emptyVisited);
+static_assert(emptyVisited);
 
 constexpr int lastField64 = []
 {
@@ -284,22 +294,27 @@ constexpr bool body64Coverage = []
     Body64      body {};
     bool        okay     = true;
     std::size_t expected = 0;
-    reflect::forEachField<Body64>(
-        [&](auto index)
-        {
-            constexpr auto current           = decltype(index)::value;
-            okay                             = okay and current == expected;
-            okay                             = okay and std::same_as<reflect::FieldType<current, Body64>, int>;
-            reflect::getField<current>(body) = static_cast<int>(current);
-            ++expected;
-        });
-    reflect::forEachField<Body64>(
-        [&](auto index)
-        {
-            constexpr auto current = decltype(index)::value;
-            okay                   = okay and reflect::getField<current>(body) == static_cast<int>(current);
-        });
-    return okay and expected == 64;
+    reflect::forEachField(body,
+                          [&](auto&... fields)
+                          {
+                              auto assign = [&](auto& field)
+                              {
+                                  okay  = okay and std::same_as<decltype(field), int&>;
+                                  field = static_cast<int>(expected++);
+                              };
+                              (assign(fields), ...);
+                          });
+    std::size_t readIndex = 0;
+    reflect::forEachField(body,
+                          [&](auto&... fields)
+                          {
+                              auto checkField = [&](const auto& field)
+                              {
+                                  okay = okay and field == static_cast<int>(readIndex++);
+                              };
+                              (checkField(fields), ...);
+                          });
+    return okay and expected == 64 and readIndex == 64;
 }();
 static_assert(body64Coverage);
 
@@ -363,22 +378,18 @@ void testMoveOnly()
 void testForEach()
 {
     Body        body {.number = 1, .text = "a"};
-    std::size_t visited = 0;
-    reflect::forEachField<Body>(
-        [&](auto index)
-        {
-            ++visited;
-            if constexpr (decltype(index)::value == 0)
-            {
-                reflect::getField<0>(body) += 10;
-            }
-            else
-            {
-                reflect::getField<1>(body).push_back('!');
-            }
-        });
-    check(visited == 2, "forEachField visits every field once");
-    check(body.number == 11, "forEachField can mutate through getField");
+    std::size_t calls  = 0;
+    int         result = reflect::forEachField(body,
+                                               [&](int& number, std::string& text)
+                                               {
+                                           ++calls;
+                                           number += 10;
+                                           text.push_back('!');
+                                           return 5;
+                                               });
+    check(calls == 1, "forEachField invokes the visitor once with all fields");
+    check(result == 5, "forEachField returns the visitor result");
+    check(body.number == 11, "forEachField receives mutable field references");
     check(body.text == "a!", "forEachField can mutate string fields");
 }
 }  // namespace

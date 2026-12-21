@@ -41,6 +41,7 @@ consteval bool canInitializeWithFields() noexcept
     return detail::canInitializeWithFields<BodyT>(std::make_index_sequence<Count> {});
 }
 
+// Searches [Low, High): Low is known initializable, High is a known-invalid exclusive sentinel.
 template <class BodyT, std::size_t Low, std::size_t High>
 consteval std::size_t fieldsCountSearch() noexcept
 {
@@ -87,13 +88,15 @@ consteval std::size_t fieldsCountImpl() noexcept
 {
     if constexpr (canInitializeWithFields<BodyT, 0>())
     {
-        if constexpr (canInitializeWithFields<BodyT, maxFields + 1>())
+        // maxFields is still allowed; maxFields + 1 is only an overflow sentinel.
+        constexpr auto overLimit = maxFields + 1;
+        if constexpr (canInitializeWithFields<BodyT, overLimit>())
         {
-            return maxFields + 1;
+            return overLimit;
         }
         else
         {
-            return fieldsCountSearch<BodyT, 0, maxFields + 1>();
+            return fieldsCountSearch<BodyT, 0, overLimit>();
         }
     }
     else
@@ -201,21 +204,10 @@ template <std::size_t Index, class BodyT>
 template <std::size_t Index, class BodyT>
 using FieldType = std::remove_cvref_t<decltype(getField<Index>(std::declval<BodyT&>()))>;
 
-namespace detail
-{
-template <class BodyT, class VisitorT, std::size_t... Indices>
-constexpr void forEachFieldImpl(VisitorT& visitor, [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
-{
-    // A visitor may return a value or be [[nodiscard]]; discard each result explicitly.
-    (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
-}
-}  // namespace detail
-
 template <class BodyT, class VisitorT>
-constexpr void forEachField(VisitorT visitor) noexcept
+constexpr decltype(auto) forEachField(BodyT&& body, VisitorT&& visitor) noexcept
 {
-    using Body = std::remove_cvref_t<BodyT>;
-    detail::forEachFieldImpl<Body>(visitor, std::make_index_sequence<fieldsCount<Body>()> {});
+    return std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)));
 }
 }  // namespace yautils::reflect
 
