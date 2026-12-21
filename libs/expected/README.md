@@ -32,4 +32,4 @@ if (result.hasValue()) { /* *result, result.value() */ }
 - Хранение — `std::variant<ValueT, ErrorT>` (для `void` — `std::variant<std::monostate, ErrorT>`).
 - Если конструктор ValueT/ErrorT или callback пытается бросить исключение, оно превращается в `std::terminate` (исключения запрещены политикой проекта).
 
-Тесты: `libs/expected/tests/expected_tests.cpp`; запускаются через `ctest --test-dir build --output-on-failure`.
+Тесты: `libs/expected/tests/expectedTests.cpp`; запускаются через `ctest --test-dir build --output-on-failure`.

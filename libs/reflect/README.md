@@ -33,6 +33,7 @@ yautils::reflect::forEachField<Body>([](auto index) {
 ## API
 
 - `fieldsCount<Body>()` — число direct public non-static data members; не `sizeof`.
+- `maxFields` — публичная `inline constexpr std::size_t`; максимум полей, настроенный в CMake (по умолчанию 64).
 - `fields(body)` — `std::tuple` ссылок на поля в порядке объявления; сохраняет cv-квалификацию и value category `body`.
 - `FieldsTuple<Body>` — `std::tuple` объявленных типов полей без cvref (для type-level кода).
 - `FieldType<Index, Body>` — объявленный тип поля без cvref; это `std::tuple_element_t<Index, FieldsTuple<Body>>`.
@@ -43,12 +44,24 @@ yautils::reflect::forEachField<Body>([](auto index) {
 
 ## Ограничения
 
-- Только не-union простой агрегат: `0..64` public direct data members, без базовых классов, direct-массивов, ссылок и bit-field.
-- Индекс вне диапазона, неагрегат, >64 полей и неподдерживаемые формы (union, base с собственными полями, direct-массив, ссылка, bit-field) дают ошибку компиляции.
+- Только не-union простой агрегат: `0..maxFields` public direct data members, без базовых классов, direct-массивов, ссылок и bit-field.
+- Индекс вне диапазона, неагрегат, >`maxFields` полей и неподдерживаемые формы (union, base с собственными полями, direct-массив, ссылка, bit-field) дают ошибку компиляции.
 - Известное исключение: класс без собственных полей с единственным base может быть принят как плоский агрегат; такая форма вне контракта и не гарантированно диагностируется.
 - `const`-поля допустимы: `FieldType` снимает top-level cv, `getField` возвращает const-ссылки.
 - Нет имён полей, `typeName`, `enumName`, `offsetOf`, `sizeOf` и указателей на поля.
 - Поля должны допускать aggregate-инициализацию через пробный тип; экзотические формы диагностируются на этапе компиляции. Непустой агрегат, который из-за этого не удаётся пробовать, не считается агрегатом с нулём полей.
 - Вложенные Grouped-типы отражаются отдельно: `FieldType<N, Outer>` — тип вложенного `Body`, а не его поля.
 
-Тесты: `libs/reflect/tests/reflect_tests.cpp`; negative compile-time кейсы — `libs/reflect/tests/compile_fail/`. Запуск: `ctest --test-dir build --output-on-failure`.
+## Генерация и лимит полей
+
+Перегрузки `detail::fieldsImpl` не входят в исходный `reflect.hpp`: при configure CMake запускает `cmake/generateFields.cmake` (только CMake, без Python) и пишет `yautils/detail/reflectFields.hpp` в `${CMAKE_CURRENT_BINARY_DIR}/generated/include`. Цель `cpp_utils::reflect` добавляет этот include path и compile definition, а при установке кладёт generated header рядом с остальными заголовками. Поэтому `reflect.hpp` нужно подключать через CMake-цель; одного `include/` из checkout недостаточно.
+
+Максимум полей задаётся cache-переменной `CPP_UTILS_REFLECT_MAX_FIELDS` (по умолчанию 64):
+
+```powershell
+cmake -S . -B build -G Ninja -DCPP_UTILS_REFLECT_MAX_FIELDS=32
+```
+
+CMake передаёт значение как define `YAUTILS_REFLECT_MAX_FIELDS`, `reflect.hpp` объявляет `inline constexpr std::size_t maxFields` и сразу делает `#undef`. Генератор покрывает перегрузки `0..maxFields`.
+
+Тесты: `libs/reflect/tests/reflectTests.cpp`; negative compile-time кейсы — `libs/reflect/tests/compileFail/`. Запуск: `ctest --test-dir build --output-on-failure`. Штатный набор тестов рассчитан на лимит по умолчанию 64.

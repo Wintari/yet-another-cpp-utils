@@ -15,14 +15,14 @@
 
 ## 3. Tests, naming and docs
 
-- [x] 3.1 Complete `libs/expected/tests/expected_tests.cpp` covering state, access, `Unexpected`, void specialization, monadic operations, compile-time `requires` and noexcept checks; verified `ctest --test-dir build --output-on-failure` passes.
+- [x] 3.1 Complete `libs/expected/tests/expectedTests.cpp` covering state, access, `Unexpected`, void specialization, monadic operations, compile-time `requires` and noexcept checks; verified `ctest --test-dir build --output-on-failure` passes.
 - [x] 3.2 Document API and limits in `libs/expected/README.md`; update root README/libs README from "no libraries yet" to `expected`; verified links and commands.
 - [x] 3.3 Add `readability-identifier-naming` CheckOptions to `.clang-tidy`, rename all project identifiers from snake_case to camelCase (functions/variables) and CamelCase (types); verified clang-tidy reports no warnings. Also renamed all template parameters to meaningful ValueT/ErrorT-style names and switched logical !, &&, || to not/and/or; re-ran tests and lint.
 - [x] 3.4 Record MR-only workflow, naming and no-exceptions rules in `AGENTS.md`; ensured the working branch is `add-expected` (never commit to main).
 
 ## 4. Verification
 
-- [x] 4.1 Run the full clang64 check set: configure with compile commands, build, ctest, clang-format dry run, clang-tidy, `python run_cppcheck.py --build-dir build`, and `openspec validate --all`; fix findings.
+- [x] 4.1 Run the full clang64 check set: configure with compile commands, build, ctest, clang-format dry run, clang-tidy, `python runCppcheck.py --build-dir build`, and `openspec validate --all`; fix findings.
 - [x] 4.2 Review `git diff` against the spec and design, confirm only intended files changed, commit on `add-expected`, push it, open a PR for user review (do not merge).
 
 ## 5. Review fixes and CMake layout
@@ -31,7 +31,7 @@
 - [x] 5.2 Remove the excessive `ExpectedErrorConstructible` requirement from all four `Expected<void, ErrorT>::orElse` overloads; add an error-type-changing void orElse test.
 - [x] 5.3 Make `map`/`mapError` accept reference-returning callbacks by decaying the callback result; strengthen result constraints with constructibility checks and add compile-time coverage.
 - [x] 5.4 Make `Expected<void, ErrorT>::operator*` enforce its precondition; fix the errorOr fallback template-parameter name and the remaining template-placeholder mention in README.
-- [x] 5.5 Move `cpp_utils_declare_library(expected)` into the root `CMakeLists.txt`, remove `cmake/libraries.cmake`, and use lowercase CMake package/module filenames (`cpp_utils.cmake`, `cpp_utils-config.cmake.in`, `cpp_utils-targets.cmake`); verify install + find_package.
+- [x] 5.5 Move `cpp_utils_declare_library(expected)` into the root `CMakeLists.txt`, remove `cmake/libraries.cmake`, and use lowercase CMake package/module filenames (`cppUtils.cmake`, `cppUtilsConfig.cmake.in`, `cpp_utils-targets.cmake`); verify install + find_package.
 - [x] 5.6 Record the spec -> test -> code workflow explicitly in AGENTS.md, OpenSpec config and README.
 - [x] 5.7 Re-run the full check set, commit and push to PR #1, then request a subagent re-review.
 

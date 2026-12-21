@@ -78,20 +78,32 @@
 - **WHEN** `forEachField` is invoked for an aggregate with zero fields
 - **THEN** the visitor is not invoked
 
+### Requirement: Configurable field limit
+
+`yautils::reflect::maxFields` SHALL be a public `inline constexpr std::size_t` configured by the CMake cache option `CPP_UTILS_REFLECT_MAX_FIELDS`, defaulting to 64. The generated field-access overloads SHALL cover `0..maxFields`, and an aggregate with more than `maxFields` fields SHALL be diagnosed at compile time.
+
+#### Scenario: Default limit
+- **WHEN** `CPP_UTILS_REFLECT_MAX_FIELDS` is not set
+- **THEN** `maxFields` is 64 and an aggregate with 64 fields is supported
+
+#### Scenario: Custom limit
+- **WHEN** CMake is configured with `CPP_UTILS_REFLECT_MAX_FIELDS=8`
+- **THEN** `maxFields` is 8 and an aggregate with 9 fields is rejected at compile time
+
 ### Requirement: Supported aggregates and field limit
 
-A supported aggregate SHALL be a non-union class aggregate with 0..64 direct public non-static data members, no base classes, no bit-fields and no direct array or reference fields. The library MUST reject out-of-range field indices and MUST diagnose unsupported shapes exposed by aggregate initialization and structured bindings. A class with no direct data members whose members come only from one base is outside the contract and not guaranteed to be diagnosed.
+A supported aggregate SHALL be a non-union class aggregate with 0..maxFields direct public non-static data members, no base classes, no bit-fields and no direct array or reference fields. The library MUST reject out-of-range field indices and MUST diagnose unsupported shapes exposed by aggregate initialization and structured bindings. A class with no direct data members whose members come only from one base is outside the contract and not guaranteed to be diagnosed.
 
 #### Scenario: Maximum supported field count
-- **WHEN** `Body` is a simple aggregate with exactly 64 fields
-- **THEN** `fieldsCount<Body>()` is 64 and `getField<63>(body)` and `forEachField<Body>` operate on the last field
+- **WHEN** `Body` is a simple aggregate with exactly `maxFields` fields (64 by default)
+- **THEN** `fieldsCount<Body>()` is `maxFields` and `getField<maxFields - 1>(body)` and `forEachField<Body>` operate on the last field
 
 #### Scenario: Invalid index
 - **WHEN** `getField<Index>` or `FieldType<Index, Body>` is used with `Index >= fieldsCount<Body>()`
 - **THEN** the program is ill-formed with a compile-time diagnostic
 
-#### Scenario: More than 64 fields
-- **WHEN** a program uses the reflection interface on an aggregate with more than 64 direct fields
+#### Scenario: More than maxFields fields
+- **WHEN** a program uses the reflection interface on an aggregate with more than `maxFields` direct fields
 - **THEN** the program is ill-formed with a compile-time diagnostic
 
 #### Scenario: Unsupported aggregate shape

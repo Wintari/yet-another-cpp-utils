@@ -11,14 +11,14 @@
 **Goals:**
 
 - Дать compile-time разложение простого агрегата `Body` в tuple ссылок на поля: целочисленный тип-индекс, тип поля, доступ и обход.
-- Обеспечить работу до 64 полей включительно и понятную compile-time диагностику за пределами контракта.
+- Обеспечить работу до настраиваемого `maxFields` (по умолчанию 64) и понятную compile-time диагностику за пределами контракта.
 - Оставить API маленьким и независимым: без runtime-хранилища, без RTTI, без `source_location`, без внешних зависимостей.
 
 **Non-Goals:**
 
 - Имена полей, `typeName`, `enumName`, `hasMemberName`, `indexOf<"name">`.
 - `offsetOf`, `sizeOf`, `alignOf`, указатели на поля и арифметика по байтам.
-- Неагрегаты, base-классы, private/protected поля, ссылочные/массивные поля, >64 полей.
+- Неагрегаты, base-классы, private/protected поля, ссылочные/массивные поля, >`maxFields` полей.
 - Codegen DTO, интеграция с parser/Diameter, MPHF и `expected`.
 
 ## Decisions
@@ -28,6 +28,8 @@
 В `yautils::reflect` объявляются:
 
 ```cpp
+inline constexpr std::size_t maxFields;
+
 template <class BodyT>
 [[nodiscard]] consteval std::size_t fieldsCount() noexcept;
 
@@ -51,15 +53,17 @@ constexpr void forEachField(VisitorT visitor) noexcept;
 
 `forEachField` оставлен как удобный обход по compile-time индексам: он передаёт visitor’у `std::integral_constant<std::size_t, Index>` и больше не является центром архитектуры. Посетитель принимается по значению и вызывается как lvalue (rvalue-qualified `operator()` не поддерживается, как и в `std::for_each`).
 
-### Разложение через tuple и макросы
+### Разложение через tuple и генерация
 
-`detail::fieldsImpl(BodyT&& body, std::integral_constant<std::size_t, N>)` для N = 0..64 делает structured binding `auto&& [field0, ...] = std::forward<BodyT>(body);` и возвращает `std::forward_as_tuple(detail::forwardField<BodyT>(field0), ...)`. `forwardField` сохраняет cv/ref-категорию родителя, поэтому tuple не копирует поля. `fields` сначала получает проверенное число N, затем вызывает соответствующую перегрузку `fieldsImpl`.
+`detail::fieldsImpl(BodyT&& body, std::integral_constant<std::size_t, N>)` для N = 0..maxFields делает structured binding `auto&& [field0, ...] = std::forward<BodyT>(body);` и возвращает `std::forward_as_tuple(detail::forwardField<BodyT>(field0), ...)`. `forwardField` сохраняет cv/ref-категорию родителя, поэтому tuple не копирует поля. `fields` сначала получает проверенное число N, затем вызывает соответствующую перегрузку `fieldsImpl`.
 
-65 перегрузок не пишутся вручную: для N = 1..64 объявление генерируется внутренними макросами (`YAUTILS_REFLECT_FIELDS_IMPL(N, field0, ...)`). Список имён разворачивается `YAUTILS_REFLECT_FOR_EACH` (C++20 `__VA_OPT__` + отложенная рекурсия через `PARENS`/`EXPAND`) в `forwardField<BodyT>(field)` через запятую. Нулевая перегрузка написана явно. Все служебные макросы `#undef`-ятся после блока; блок помечен `clang-format off`, остальной файл форматируется как обычно. Тест с 64 полями защищает от рассинхронизации списка. Для этого нужен C++20-препроцессор с `__VA_OPT__`; CI использует cppcheck 2.23.0 (2.13 его не умел).
+Перегрузки не пишутся вручную и не генерируются макросами: CMake при configure запускает `libs/reflect/cmake/generateFields.cmake` через `cmake -P`. Скрипт только на CMake (без Python) собирает C++-текст для N = 0..`CPP_UTILS_REFLECT_MAX_FIELDS` в `${CMAKE_CURRENT_BINARY_DIR}/generated/include/yautils/detail/reflectFields.hpp`. Файл подключается из `reflect.hpp` внутри namespace `yautils::reflect::detail`, входит в build-interface include path цели и устанавливается в `${CMAKE_INSTALL_INCLUDEDIR}/yautils/detail`. Генератор не перезаписывает файл, если содержимое не изменилось; `clang-format off` относится только к сгенерированному файлу.
+
+`CPP_UTILS_REFLECT_MAX_FIELDS` — cache-переменная (STRING, по умолчанию 64, проверяется как положительное целое). Её значение цель передаёт как интерфейсный compile definition `YAUTILS_REFLECT_MAX_FIELDS=<value>`. В `reflect.hpp` после проверки наличия define объявляется `inline constexpr std::size_t maxFields = YAUTILS_REFLECT_MAX_FIELDS;`, после чего define `#undef`-ится. Без CMake-цели заголовок не компилируется: нужны её include path и define. Прежняя макро-схема `__VA_OPT__`/`PARENS` и её ограничение cppcheck 2.13 удалены.
 
 ### Как считается число полей
 
-`detail::canInitializeWithFields<BodyT, N>()` проверяет `requires { BodyT {((void)Indices, AnyValue {})...}; }` с `std::make_index_sequence<N>`; `AnyValue` неявно конвертируется в любой тип. Для обычного случая `fieldsCountSearch<BodyT, 0, 65>()` делает PFR-подобный бинарный поиск: `canInitializeWithFields<BodyT, 65>()` отдельно отвергает >64, а между известным `true` для 0 и `false` для 65 ищется максимум. Глубина инстанцирования — O(log N), а не O(N) как у линейного рекурсивного прототипа.
+`detail::canInitializeWithFields<BodyT, N>()` проверяет `requires { BodyT {((void)Indices, AnyValue {})...}; }` с `std::make_index_sequence<N>`; `AnyValue` неявно конвертируется в любой тип. Для обычного случая `fieldsCountSearch<BodyT, 0, maxFields + 1>()` делает PFR-подобный бинарный поиск: `canInitializeWithFields<BodyT, maxFields + 1>()` отдельно отвергает превышение лимита, а между известным `true` для 0 и `false` для `maxFields + 1` ищется максимум. Глубина инстанцирования — O(log N), а не O(N) как у линейного рекурсивного прототипа.
 
 Если ноль аргументов не инициализирует агрегат (например, у поля нет конструктора по умолчанию), используется `fieldsCountLinear<BodyT, 1>()`: он сохраняет прежнее поведение и не сужает набор поддерживаемых агрегатов до value-initializable. Это редкий fallback; для обычных DTO работает бинарный поиск.
 
@@ -75,25 +79,25 @@ constexpr void forEachField(VisitorT visitor) noexcept;
 
 Имена не входят в текущий scope: для AVP-кодов используются числовые ключи, логирование отложено. Поэтому `source_location::function_name()` и разбор его формата не нужны — библиотека не зависит от реализации компилятора сильнее, чем structured bindings и aggregate initialization.
 
-### Ограничение 64 поля
+### Настраиваемый лимит полей
 
-Верхняя граница 64 совпадает с 64-битным `seen_mask` в docs и с максимальным числом overload-специализаций. `checkedFieldsCount` отвергает >64 полей через `static_assert`, а `getField`/`FieldType` — индекс вне диапазона через `static_assert(Index < fieldsCount<Body>())`. Это compile-time ошибки, не runtime-проверки.
+`CPP_UTILS_REFLECT_MAX_FIELDS` задаёт максимум полей (по умолчанию 64; это значение совпадает с 64-битным `seen_mask` в docs). CMake принимает только положительное целое и генерирует перегрузки 0..`maxFields`. `checkedFieldsCount` отвергает `count > maxFields` через `static_assert`, а `getField`/`FieldType` — индекс вне диапазона через `static_assert(Index < fieldsCount<Body>())`. Это compile-time ошибки, не runtime-проверки. Значение можно менять при configure; штатный тестовый набор и CI рассчитаны на default 64, для нестандартного лимита нужен отдельный smoke (например, `BUILD_TESTING=OFF` и небольшой клиент).
 
 ### Интеграция
 
-Новая библиотека `libs/reflect`: `include/yautils/reflect.hpp`, `tests/reflect_tests.cpp`, `tests/compile_fail/*`, `tests/run_compile_fail.cmake`, `CMakeLists.txt`, README. В корневом `CMakeLists.txt` добавляется `cpp_utils_declare_library(reflect)`. CMake-цель получает `-fno-exceptions -fno-rtti` как `expected`; тесты запускаются через `cpp_utils_add_test`, install — через `cpp_utils_install`. Негативные compile-time случаи — отдельные `.cpp` в `tests/compile_fail`; CTest запускает `tests/run_compile_fail.cmake`, который требует и ненулевой результат компиляции, и наличие `static assertion failed` в диагностике.
+Новая библиотека `libs/reflect`: `include/yautils/reflect.hpp`, `cmake/generateFields.cmake`, `tests/reflectTests.cpp`, `tests/compileFail/*`, `tests/runCompileFail.cmake`, `CMakeLists.txt`, README. CMake при configure генерирует `cmake/generated/include/yautils/detail/reflectFields.hpp` (в build-директории) и устанавливает его. В корневом `CMakeLists.txt` добавляется `cpp_utils_declare_library(reflect)`. CMake-цель получает `-fno-exceptions -fno-rtti` как `expected`; тесты запускаются через `cpp_utils_add_test`, install — через `cpp_utils_install`. Негативные compile-time случаи — отдельные `.cpp` в `tests/compileFail`; CTest запускает `tests/runCompileFail.cmake`, который требует и ненулевой результат компиляции, и наличие `static assertion failed` в диагностике.
 
 ### Тесты
 
-Тесты пишутся до реализации (spec → test → code): `static_assert` для `fieldsCount`/`fields`/`FieldsTuple`/`FieldType`/категорий `getField`/`noexcept`; проверка ссылок `fields` на lvalue, const и rvalue; compile-time массив индексов из `forEachField`; runtime-проверка мутации через `fields` и `getField`; пустой агрегат; 64 поля (все индексы); граничные значения 1 и 3; тип без конструктора по умолчанию (fallback); типы-обёртки, `std::optional`, move-only, const/volatile поля. Отрицательные compile-time случаи (>64, неверный индекс, `FieldType` с неверным индексом, неагрегат, array/union/base/bit-field/reference/private) — отдельные файлы `tests/compile_fail`, проверяемые `run_compile_fail.cmake` (нулевой результат запрещён, ожидается `static assertion failed`).
+Тесты пишутся до реализации (spec → test → code): `static_assert` для `fieldsCount`/`fields`/`FieldsTuple`/`FieldType`/категорий `getField`/`noexcept`; проверка ссылок `fields` на lvalue, const и rvalue; compile-time массив индексов из `forEachField`; runtime-проверка мутации через `fields` и `getField`; пустой агрегат; `maxFields` (64 по умолчанию, все индексы); граничные значения 1 и 3; тип без конструктора по умолчанию (fallback); типы-обёртки, `std::optional`, move-only, const/volatile поля. Отрицательные compile-time случаи (>64, неверный индекс, `FieldType` с неверным индексом, неагрегат, array/union/base/bit-field/reference/private) — отдельные файлы `tests/compileFail`, проверяемые `runCompileFail.cmake` (нулевой результат запрещён, ожидается `static assertion failed`).
 
 ## Risks / Trade-offs
 
 - Aggregate probing требует, чтобы поля были инициализируемы через `AnyValue` (для наших обёрток это так). Экзотические формы с неоднозначной конвертацией отвергаются через `static_assert`/валидацию, но диагностика может содержать несколько ошибок инстанциации.
-- 65 overload-специализаций раньше были огромным текстом; теперь объявления генерируются внутренними макросами. `__VA_OPT__`-рекурсия через `PARENS`/`EXPAND` требует аккуратности (и `#undef` после блока), поэтому тест с 64 полями и `clang-format off` для блока важны. cppcheck 2.13 не умеет `__VA_OPT__`; в CI закреплён cppcheck 2.23.0, собираемый из исходников.
+- 65 overload-специализаций раньше были огромным текстом; теперь их генерирует CMake в build-директории. Источник истины — `generateFields.cmake`; generated header не коммитится и помечен `clang-format off`. Тест с 64 полями защищает от рассинхронизации, а при изменении генератора нужно перегенерировать файл configure.
 - `fields(body)` возвращает tuple ссылок; его нельзя хранить дольше исходного объекта. Это документируется семантикой ссылочных элементов tuple и не создаёт владения.
 - `FieldsTuple` типов (без cvref) и `fields` tuple ссылок — разные вещи; они названы по-разному и проверяются отдельными `static_assert`.
 - Без имён диагностика ссылается на индексы; это осознанная плата за отсутствие `source_location`.
-- Ограничение 64 и отсутствие base-классов могут когда-нибудь стать тесными; расширение потребует правки реализации и тестов, но публичный API это переживёт.
+- Отсутствие base-классов и лимит по умолчанию 64 могут когда-нибудь стать тесными; лимит уже настраивается, расширение остального потребует правки реализации и тестов.
 - Класс без собственных полей с единственным base неотличим надёжно от плоского агрегата в рамках C++20-приёма; такая форма вне контракта и не гарантированно диагностируется (см. `README.md`).
-- Компиляция 65-overload шаблонов и tuple из 64 ссылок добавляет небольшой compile-time налог; это цена header-only подхода без внешних зависимостей.
+- Компиляция `maxFields` overload-специализаций и tuple ссылок добавляет небольшой compile-time налог; увеличение лимита его увеличивает. Это цена header-only подхода без внешних зависимостей.

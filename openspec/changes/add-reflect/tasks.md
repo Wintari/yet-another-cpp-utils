@@ -2,7 +2,7 @@
 
 ## 1. Tests first
 
-- [x] 1.1 Add `libs/reflect/tests/reflect_tests.cpp` covering fieldsCount, FieldType, fields, getField (lvalue/const/rvalue), forEachField order, empty aggregate, 64-field aggregate and noexcept; verify the new target fails to compile with missing `yautils/reflect.hpp` before implementation.
+- [x] 1.1 Add `libs/reflect/tests/reflectTests.cpp` covering fieldsCount, FieldType, fields, getField (lvalue/const/rvalue), forEachField order, empty aggregate, 64-field aggregate and noexcept; verify the new target fails to compile with missing `yautils/reflect.hpp` before implementation.
 - [x] 1.2 Add `libs/reflect/CMakeLists.txt` (`cpp_utils_library`, `-fno-exceptions`, `cpp_utils_add_test`, `cpp_utils_install`) and `cpp_utils_declare_library(reflect)` in the root `CMakeLists.txt`; verify configure reports the reflect test target.
 
 ## 2. Implementation and docs
@@ -19,7 +19,7 @@
 
 - [x] 4.1 Replace the visitor-centered internals with `fields(body)` returning `std::tuple` of field references; add `FieldsTuple`, `FieldType` and `getField`, derive `fieldsCount` from independent probing, and keep `forEachField` as a thin index traversal.
 - [x] 4.2 Use PFR-like binary-search count probing with a linear fallback for non-value-initializable aggregates; keep the shape gates and the 64-field limit.
-- [x] 4.3 Generate the 65 `fieldsImpl` overloads with internal `__VA_OPT__` FOR_EACH macros instead of hand-written visitor overloads.
+- [x] 4.3 Generate the `fieldsImpl` overloads instead of hand-writing visitor overloads (final implementation is CMake-generated, see 7.1).
 - [x] 4.4 Migrate tests and docs, add tuple view/FieldsTuple/boundary/fallback assertions, and run build, ctest, clang-format, clang-tidy, cppcheck and `openspec validate --all --strict`.
 
 ## 5. Tuple redesign review follow-up
@@ -31,4 +31,11 @@
 ## 6. cppcheck upgrade and compact macros
 
 - [x] 6.1 Pin cppcheck 2.23.0 in lint CI (build from the tagged source) and drop obsolete cppcheck 2.13 test suppressions.
-- [x] 6.2 Restore the compact `__VA_OPT__` + `PARENS`/`EXPAND` FOR_EACH macro block; remove per-arity `FORWARD_N` macros and update design prose.
+- [x] 6.2 Experiment with a compact `__VA_OPT__` FOR_EACH macro block; later superseded by configure-time CMake generation (7.1).
+
+## 7. CMake generation, configurable limit, camelCase naming
+
+- [x] 7.1 Add configure-time `libs/reflect/cmake/generateFields.cmake` producing `yautils/detail/reflectFields.hpp` for `0..maxFields`; add generated include path/install and remove the macro block.
+- [x] 7.2 Add cache option `CPP_UTILS_REFLECT_MAX_FIELDS` (default 64), pass `YAUTILS_REFLECT_MAX_FIELDS` as a compile definition, expose `inline constexpr std::size_t maxFields`, then `#undef`; replace hardcoded 64 checks.
+- [x] 7.3 Rename project-owned files/folders to camelCase and update CMake, CI, scripts, tests and docs; document exceptions for conventional/tool filenames.
+- [x] 7.4 Validate default and custom maxFields=8 builds and installed consumers, generated header, ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict`.

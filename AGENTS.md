@@ -6,7 +6,7 @@
 
 Один независимый пет-проект из хаба yet-another-pet-projects. Код, тесты, спецификации и решения живут вместе, в этом репозитории.
 
-Стек: C++20, CMake ≥3.26. CMake-модуль — `cmake/cpp_utils.cmake`; декларации под-библиотек — в корневом `CMakeLists.txt`; библиотеки — `libs/expected` и `libs/reflect` (namespace `yautils`).
+Стек: C++20, CMake ≥3.26. CMake-модуль — `cmake/cppUtils.cmake`; декларации под-библиотек — в корневом `CMakeLists.txt`; библиотеки — `libs/expected` и `libs/reflect` (namespace `yautils`).
 
 Перед работой прочитай `README.md` (особенно раздел `## Checks`), релевантные спеки в `openspec/specs/` и активные changes в `openspec/changes/`.
 
@@ -19,7 +19,7 @@
 - Все изменения в `main` — только через отдельную ветку и pull request (MR) с ревью пользователя. Не коммить напрямую в `main` и не мержить PR без явного согласия.
 - Не добавляй зависимости без необходимости; если добавил — объясни, зачем.
 - Исключения и RTTI запрещены: API и реализация — `noexcept`, без `throw`; библиотеки собираются с `-fno-exceptions -fno-rtti`.
-- Имена: camelCase для функций/переменных, CamelCase для типов; snake_case запрещён. Шаблонные параметры — значащие (`ValueT`, `ErrorT`, не `T`/`E`). Логические операторы — `and`, `or`, `not`; `&&` только для rvalue-ссылок.
+- Имена: camelCase для функций, переменных, файлов и папок; CamelCase для типов; snake_case запрещён. Исключения для имён файлов/папок — только конвенционные (`CMakeLists.txt`, `README.md`, `AGENTS.md`, `.github/`, OpenSpec change-id и внешние skill-имена). Шаблонные параметры — значащие (`ValueT`, `ErrorT`, не `T`/`E`). Логические операторы — `and`, `or`, `not`; `&&` только для rvalue-ссылок.
 - Держи изменение в рамках этого репозитория: всё нужное для проекта должно быть здесь.
 
 ## OpenSpec
