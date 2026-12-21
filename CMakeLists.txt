@@ -6,6 +6,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/cppUtils.cmake")
 
 cpp_utils_declare_library(expected)
 cpp_utils_declare_library(reflect)
+cpp_utils_declare_library(staticHash)
 
 cpp_utils_resolve()
 cpp_utils_install_package()
