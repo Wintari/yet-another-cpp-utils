@@ -19,7 +19,7 @@
 
 - [x] 4.1 Replace the visitor-centered internals with `fields(body)` returning `std::tuple` of field references; add `FieldsTuple`, `FieldType` and `getField`, derive `fieldsCount` from independent probing, and keep `forEachField` as a thin index traversal.
 - [x] 4.2 Use PFR-like binary-search count probing with a linear fallback for non-value-initializable aggregates; keep the shape gates and the 64-field limit.
-- [x] 4.3 Generate the 65 `fieldsImpl` overloads with internal per-arity forwarding macros (without `__VA_OPT__`, for cppcheck 2.13 compatibility) instead of hand-written visitor overloads.
+- [x] 4.3 Generate the 65 `fieldsImpl` overloads with internal `__VA_OPT__` FOR_EACH macros instead of hand-written visitor overloads.
 - [x] 4.4 Migrate tests and docs, add tuple view/FieldsTuple/boundary/fallback assertions, and run build, ctest, clang-format, clang-tidy, cppcheck and `openspec validate --all --strict`.
 
 ## 5. Tuple redesign review follow-up
@@ -27,3 +27,8 @@
 - [x] 5.1 Diagnose a non-empty aggregate whose count probes to zero (require `std::is_empty_v`) and add the `unprobeable_nonempty` compile-fail case.
 - [x] 5.2 Add compile-fail coverage for `fields`/`FieldsTuple`/`getField` on unsupported shapes and for the >64 fallback path; add `noexcept(fields(...))` coverage.
 - [x] 5.3 Fix stale task wording, document the zero-count guard and rerun the full checks.
+
+## 6. cppcheck upgrade and compact macros
+
+- [x] 6.1 Pin cppcheck 2.23.0 in lint CI (build from the tagged source) and drop obsolete cppcheck 2.13 test suppressions.
+- [x] 6.2 Restore the compact `__VA_OPT__` + `PARENS`/`EXPAND` FOR_EACH macro block; remove per-arity `FORWARD_N` macros and update design prose.
