@@ -147,36 +147,17 @@ consteval bool fieldsAreSupported() noexcept
 template <class BodyT>
 consteval std::size_t checkedFieldsCount() noexcept
 {
-    constexpr bool supported = std::is_class_v<BodyT> and std::is_aggregate_v<BodyT>;
-    if constexpr (not supported)
-    {
-        static_assert(supported, "yautils::reflect requires a non-union class aggregate type");
-        return 0;
-    }
-    else
-    {
-        constexpr auto count = fieldsCountImpl<BodyT>();
-        constexpr bool fits  = count <= maxFields;
-        if constexpr (not fits)
-        {
-            static_assert(fits,
-                          "yautils::reflect supports at most maxFields fields; configure CPP_UTILS_REFLECT_MAX_FIELDS");
-            return count;
-        }
-        else
-        {
-            if constexpr (count == 0)
-            {
-                static_assert(
-                    std::is_empty_v<BodyT>,
-                    "yautils::reflect found zero fields for a non-empty aggregate; its first field cannot be probed");
-            }
-            static_assert(fieldsAreSupported<BodyT, count>(),
-                          "yautils::reflect requires a supported simple aggregate without base classes, arrays, "
-                          "references or bit-fields");
-            return count;
-        }
-    }
+    static_assert(std::is_class_v<BodyT> and std::is_aggregate_v<BodyT>,
+                  "yautils::reflect requires a non-union class aggregate type");
+    constexpr auto count = fieldsCountImpl<BodyT>();
+    static_assert(count <= maxFields,
+                  "yautils::reflect supports at most maxFields fields; configure CPP_UTILS_REFLECT_MAX_FIELDS");
+    static_assert(count != 0 or std::is_empty_v<BodyT>,
+                  "yautils::reflect found zero fields for a non-empty aggregate; its first field cannot be probed");
+    static_assert(fieldsAreSupported<BodyT, count>(),
+                  "yautils::reflect requires a supported simple aggregate without base classes, arrays, "
+                  "references or bit-fields");
+    return count;
 }
 }  // namespace detail
 
@@ -191,14 +172,7 @@ template <class BodyT>
 {
     using Body           = std::remove_cvref_t<BodyT>;
     constexpr auto count = detail::checkedFieldsCount<Body>();
-    if constexpr (detail::fieldsAreSupported<Body, count>())
-    {
-        return detail::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
-    }
-    else
-    {
-        return std::tuple<> {};
-    }
+    return detail::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
 }
 
 namespace detail
@@ -219,17 +193,9 @@ using FieldsTuple = detail::FieldsTupleOf<decltype(fields(std::declval<BodyT&>()
 template <std::size_t Index, class BodyT>
 [[nodiscard]] constexpr decltype(auto) getField(BodyT&& body) noexcept
 {
-    using Body             = std::remove_cvref_t<BodyT>;
-    constexpr bool inRange = Index < fieldsCount<Body>();
-    if constexpr (inRange)
-    {
-        return std::get<Index>(fields(std::forward<BodyT>(body)));
-    }
-    else
-    {
-        static_assert(inRange, "yautils::reflect::getField index is out of range");
-        return;
-    }
+    using Body = std::remove_cvref_t<BodyT>;
+    static_assert(Index < fieldsCount<Body>(), "yautils::reflect::getField index is out of range");
+    return std::get<Index>(fields(std::forward<BodyT>(body)));
 }
 
 template <std::size_t Index, class BodyT>
