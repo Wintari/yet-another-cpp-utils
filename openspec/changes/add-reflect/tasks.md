@@ -44,7 +44,8 @@
 ## 8. Code-review polish
 
 - [x] 8.1 Remove duplicated `static_assert` + `if constexpr` guards: use top-level `static_assert`s and accept secondary compiler errors; drop redundant aggregate checks and guard branches from `checkedFieldsCount`/`fields`/`getField`/`forEachField`.
-- [x] 8.2 Mark named index-sequence parameters `[[maybe_unused]]` instead of `static_cast<void>(indices)`, document the visitor-result void cast and fold; replace the inheritance tuple-array traits with a `fieldsTupleContainsArray` variable-template specialization.
+- [x] 8.2 Mark named index-sequence parameters `[[maybe_unused]]` instead of `static_cast<void>(indices)`; replace the inheritance tuple-array traits with a `fieldsTupleContainsArray` variable-template specialization. (The visitor-result void cast and fold were removed together with the index helper in 8.5.)
 - [x] 8.3 Re-run build/ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict` after the refactor.
 - [x] 8.4 After review follow-up, restore simple top-level `static_assert`s instead of failure-branch assertions so invalid indices may also cause stdlib template errors.
 - [x] 8.5 Make `forEachField(body, visitor)` a thin `std::apply` wrapper over `fields(body)` that returns the visitor result and passes field references; remove the index-sequence helper and rewrite tests/spec/design/README. Document the `maxFields + 1` value as an exclusive overflow sentinel.
+- [x] 8.6 Add `forEachField` coverage for const/rvalue/volatile field categories and rvalue-only/lvalue-only/move-only visitors; fix the remaining `>64` wording.
