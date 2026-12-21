@@ -98,6 +98,10 @@ A supported aggregate SHALL be a non-union class aggregate with 0..64 direct pub
 - **WHEN** reflection is used on a union, an aggregate with a base class and its own data members, a non-public data member, a direct array or reference field, or a bit-field
 - **THEN** the program is ill-formed with a compile-time diagnostic and no field count is returned
 
+#### Scenario: Unprobeable non-empty aggregate
+- **WHEN** an aggregate has data members but its first field cannot be initialized from the probing placeholder type
+- **THEN** the program is ill-formed with a compile-time diagnostic and no zero field count is returned
+
 #### Scenario: Base-only limitation
 - **WHEN** `Body` is a class with no direct data members whose members come only from a single base class
 - **THEN** this shape is outside the supported contract; inherited members may be reflected instead of producing a diagnostic

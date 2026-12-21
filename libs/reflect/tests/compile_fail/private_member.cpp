@@ -1,6 +1,9 @@
 #include "yautils/reflect.hpp"
 
-struct Body { int visible;
+struct Body
+{
+    int visible;
+
 private:
     int hidden;
 };
