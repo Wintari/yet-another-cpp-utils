@@ -32,7 +32,7 @@ struct AnyValue
 };
 
 template <class BodyT, std::size_t... Indices>
-consteval bool canInitializeWithFields([[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
+consteval bool canInitializeWithFields(std::index_sequence<Indices...>) noexcept
 {
     return requires { BodyT {((void)Indices, AnyValue {})...}; };
 }
@@ -152,7 +152,7 @@ struct FieldsTupleOf<std::tuple<FieldRefsT...>>
 };
 
 template <class VisitorT, std::size_t... Indices>
-constexpr void forEachFieldIndexImpl(VisitorT& visitor, [[maybe_unused]] std::index_sequence<Indices...> seq) noexcept
+constexpr void forEachFieldIndexImpl(VisitorT& visitor, std::index_sequence<Indices...>) noexcept
 {
     (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
 }
