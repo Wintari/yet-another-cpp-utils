@@ -162,6 +162,23 @@ consteval std::size_t checkedFieldsCount() noexcept
                   "references or bit-fields");
     return count;
 }
+
+template <class TupleT>
+struct FieldsTupleOf;
+
+template <class... FieldRefsT>
+struct FieldsTupleOf<std::tuple<FieldRefsT...>>
+{
+    using Type = std::tuple<std::remove_cvref_t<FieldRefsT>...>;
+};
+
+template <class VisitorT, std::size_t... Indices>
+constexpr void forEachFieldIndexImpl(VisitorT&                                        visitor,
+                                     [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
+{
+    (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
+}
+
 }  // namespace detail
 
 template <class BodyT>
@@ -177,18 +194,6 @@ template <class BodyT>
     constexpr auto count = detail::checkedFieldsCount<Body>();
     return detail::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
 }
-
-namespace detail
-{
-template <class TupleT>
-struct FieldsTupleOf;
-
-template <class... FieldRefsT>
-struct FieldsTupleOf<std::tuple<FieldRefsT...>>
-{
-    using Type = std::tuple<std::remove_cvref_t<FieldRefsT>...>;
-};
-}  // namespace detail
 
 template <class BodyT>
 using FieldsTuple = detail::FieldsTupleOf<decltype(fields(std::declval<BodyT&>()))>::Type;
@@ -209,15 +214,6 @@ constexpr decltype(auto) forEachField(BodyT&& body, VisitorT&& visitor) noexcept
 {
     return std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)));
 }
-namespace detail
-{
-template <class VisitorT, std::size_t... Indices>
-constexpr void forEachFieldIndexImpl(VisitorT&                                        visitor,
-                                     [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
-{
-    (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
-}
-}  // namespace detail
 
 template <class BodyT, class VisitorT>
 constexpr void forEachFieldIndex(VisitorT visitor) noexcept
