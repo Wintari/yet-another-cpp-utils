@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Минимальная compile-time рефлексия агрегата: получить число полей, tuple-представление ссылок на поля, типы полей, доступ по индексу и обход полей по индексам без имён, offset и runtime-состояния.
+Минимальная compile-time рефлексия агрегата: получить число полей, tuple-представление ссылок на поля, типы полей, доступ по индексу и обход полей без имён, offset и runtime-состояния.
 
 ## ADDED Requirements
 
@@ -68,15 +68,19 @@
 
 ### Requirement: Field iteration
 
-`yautils::reflect::forEachField<Body>(visitor)` SHALL invoke `visitor` exactly once for every field, in declaration order, passing `std::integral_constant<std::size_t, Index>` for each index. It SHALL return `void`, be usable in a constant expression, and be `noexcept`. The visitor SHALL be taken by value and invoked as an lvalue.
+`yautils::reflect::forEachField(body, visitor)` SHALL be a thin wrapper over `std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)))`. It SHALL invoke the visitor once with all field references in declaration order, return the visitor's result, preserve cv/ref categories, be usable in a constant expression and be `noexcept`.
 
-#### Scenario: Compile-time index sequence
-- **WHEN** `forEachField<Body>` is invoked with a generic lambda that records each `Index` in a constexpr array
-- **THEN** the recorded indices are `0, 1, ..., fieldsCount<Body>() - 1` in that order
+#### Scenario: Field references
+- **WHEN** `forEachField(body, visitor)` is called with a visitor accepting `(int&, std::string&)`
+- **THEN** the visitor receives both fields in declaration order and mutations affect the original aggregate
+
+#### Scenario: Return value
+- **WHEN** the visitor returns a value
+- **THEN** `forEachField` returns that value
 
 #### Scenario: Empty aggregate
 - **WHEN** `forEachField` is invoked for an aggregate with zero fields
-- **THEN** the visitor is not invoked
+- **THEN** the visitor is invoked once with no arguments
 
 ### Requirement: Configurable field limit
 
@@ -96,7 +100,7 @@ A supported aggregate SHALL be a non-union class aggregate with 0..maxFields dir
 
 #### Scenario: Maximum supported field count
 - **WHEN** `Body` is a simple aggregate with exactly `maxFields` fields (64 by default)
-- **THEN** `fieldsCount<Body>()` is `maxFields` and `getField<maxFields - 1>(body)` and `forEachField<Body>` operate on the last field
+- **THEN** `fieldsCount<Body>()` is `maxFields`, `getField<maxFields - 1>(body)` accesses the last field, and `forEachField(body, visitor)` passes it to the visitor
 
 #### Scenario: Invalid index
 - **WHEN** `getField<Index>` or `FieldType<Index, Body>` is used with `Index >= fieldsCount<Body>()`

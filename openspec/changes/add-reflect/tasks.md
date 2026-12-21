@@ -17,7 +17,7 @@
 
 ## 4. Tuple-centered redesign (review follow-up)
 
-- [x] 4.1 Replace the visitor-centered internals with `fields(body)` returning `std::tuple` of field references; add `FieldsTuple`, `FieldType` and `getField`, derive `fieldsCount` from independent probing, and keep `forEachField` as a thin index traversal.
+- [x] 4.1 Replace the visitor-centered internals with `fields(body)` returning `std::tuple` of field references; add `FieldsTuple`, `FieldType` and `getField`, derive `fieldsCount` from independent probing, and keep `forEachField` as a convenience traversal (final shape: `std::apply` wrapper, see 8.5).
 - [x] 4.2 Use PFR-like binary-search count probing with a linear fallback for non-value-initializable aggregates; keep the shape gates and the maxFields limit.
 - [x] 4.3 Generate the `fieldsImpl` overloads instead of hand-writing visitor overloads (final implementation is CMake-generated, see 7.1).
 - [x] 4.4 Migrate tests and docs, add tuple view/FieldsTuple/boundary/fallback assertions, and run build, ctest, clang-format, clang-tidy, cppcheck and `openspec validate --all --strict`.
@@ -47,3 +47,4 @@
 - [x] 8.2 Mark named index-sequence parameters `[[maybe_unused]]` instead of `static_cast<void>(indices)`, document the visitor-result void cast and fold; replace the inheritance tuple-array traits with a `fieldsTupleContainsArray` variable-template specialization.
 - [x] 8.3 Re-run build/ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict` after the refactor.
 - [x] 8.4 After review follow-up, restore simple top-level `static_assert`s instead of failure-branch assertions so invalid indices may also cause stdlib template errors.
+- [x] 8.5 Make `forEachField(body, visitor)` a thin `std::apply` wrapper over `fields(body)` that returns the visitor result and passes field references; remove the index-sequence helper and rewrite tests/spec/design/README. Document the `maxFields + 1` value as an exclusive overflow sentinel.
