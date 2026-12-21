@@ -43,7 +43,7 @@
 
 ## 8. Code-review polish
 
-- [x] 8.1 Remove duplicated `static_assert` + `if constexpr` guards: use top-level `static_assert`s and accept secondary compiler errors; drop redundant aggregate checks and guard branches from `checkedFieldsCount`/`fields`/`getField`/`forEachField`.
+- [x] 8.1 Remove duplicated `static_assert` + `if constexpr` guards: use top-level `static_assert`s and accept secondary compiler errors; drop redundant aggregate checks and guard branches from `fields`/`getField`/`forEachField`.
 - [x] 8.2 Mark named index-sequence parameters `[[maybe_unused]]` instead of `static_cast<void>(indices)`; replace the inheritance tuple-array traits with a `fieldsTupleContainsArray` variable-template specialization. (The visitor-result void cast and fold were removed together with the index helper in 8.5.)
 - [x] 8.3 Re-run build/ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict` after the refactor.
 - [x] 8.4 After review follow-up, restore simple top-level `static_assert`s instead of failure-branch assertions so invalid indices may also cause stdlib template errors.
@@ -52,3 +52,4 @@
 - [x] 8.7 Restore the type-level index traversal under the distinct name `forEachFieldIndex<Body>(visitor)` (visitor by value/lvalue, `integral_constant` indices, void result) and cover it in tests/spec/design/README.
 - [x] 8.8 Consolidate all reflect `detail` helpers into one namespace block.
 - [x] 8.9 Make generated `reflectFields.hpp` self-contained (include guard, includes, namespace detail, forward declaration) and include it via `<yautils/detail/reflectFields.hpp>` at the very top of `reflect.hpp`.
+- [x] 8.10 Remove the `checkedFieldsCount` wrapper: perform the aggregate/limit/fieldsAreSupported checks directly in public `fieldsCount<Body>()`, and let `fields()` call `fieldsCount()`. Keep only the algorithmic helpers needed for count probing.

@@ -146,22 +146,6 @@ consteval bool fieldsAreSupported() noexcept
     }
 }
 
-template <class BodyT>
-consteval std::size_t checkedFieldsCount() noexcept
-{
-    static_assert(std::is_class_v<BodyT> and std::is_aggregate_v<BodyT>,
-                  "yautils::reflect requires a non-union class aggregate type");
-    constexpr auto count = fieldsCountImpl<BodyT>();
-    static_assert(count <= maxFields,
-                  "yautils::reflect supports at most maxFields fields; configure CPP_UTILS_REFLECT_MAX_FIELDS");
-    static_assert(count != 0 or std::is_empty_v<BodyT>,
-                  "yautils::reflect found zero fields for a non-empty aggregate; its first field cannot be probed");
-    static_assert(fieldsAreSupported<BodyT, count>(),
-                  "yautils::reflect requires a supported simple aggregate without base classes, arrays, "
-                  "references or bit-fields");
-    return count;
-}
-
 template <class TupleT>
 struct FieldsTupleOf;
 
@@ -183,14 +167,25 @@ constexpr void forEachFieldIndexImpl(VisitorT&                                  
 template <class BodyT>
 [[nodiscard]] consteval std::size_t fieldsCount() noexcept
 {
-    return detail::checkedFieldsCount<std::remove_cvref_t<BodyT>>();
+    using Body = std::remove_cvref_t<BodyT>;
+    static_assert(std::is_class_v<Body> and std::is_aggregate_v<Body>,
+                  "yautils::reflect requires a non-union class aggregate type");
+    constexpr auto count = detail::fieldsCountImpl<Body>();
+    static_assert(count <= maxFields,
+                  "yautils::reflect supports at most maxFields fields; configure CPP_UTILS_REFLECT_MAX_FIELDS");
+    static_assert(count != 0 or std::is_empty_v<Body>,
+                  "yautils::reflect found zero fields for a non-empty aggregate; its first field cannot be probed");
+    static_assert(detail::fieldsAreSupported<Body, count>(),
+                  "yautils::reflect requires a supported simple aggregate without base classes, arrays, "
+                  "references or bit-fields");
+    return count;
 }
 
 template <class BodyT>
 [[nodiscard]] constexpr auto fields(BodyT&& body) noexcept
 {
     using Body           = std::remove_cvref_t<BodyT>;
-    constexpr auto count = detail::checkedFieldsCount<Body>();
+    constexpr auto count = fieldsCount<Body>();
     return detail::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
 }
 
