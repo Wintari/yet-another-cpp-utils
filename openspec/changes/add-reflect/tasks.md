@@ -43,6 +43,7 @@
 
 ## 8. Code-review polish
 
-- [x] 8.1 Remove duplicated `static_assert` + `if constexpr` conditions by storing the condition in a `constexpr bool` and asserting in the failure branch; drop redundant aggregate checks from `fields`/`getField`/`forEachField`.
+- [x] 8.1 Remove duplicated `static_assert` + `if constexpr` guards: use top-level `static_assert`s and accept secondary compiler errors; drop redundant aggregate checks and guard branches from `checkedFieldsCount`/`fields`/`getField`/`forEachField`.
 - [x] 8.2 Mark named index-sequence parameters `[[maybe_unused]]` instead of `static_cast<void>(indices)`, document the visitor-result void cast and fold; replace the inheritance tuple-array traits with a `fieldsTupleContainsArray` variable-template specialization.
 - [x] 8.3 Re-run build/ctest, format, clang-tidy, cppcheck and `openspec validate --all --strict` after the refactor.
+- [x] 8.4 After review follow-up, restore simple top-level `static_assert`s instead of failure-branch assertions so invalid indices may also cause stdlib template errors.
