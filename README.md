@@ -57,6 +57,8 @@ openspec validate --all
 
 `run_cppcheck.py` требует `cppcheck` (2.23.0) в PATH. Для `python run_cppcheck.py` из PowerShell добавь `C:\Program Files\Cppcheck`, если его ещё нет в PATH.
 
+CI также запускает job `lint` (Ubuntu 24.04) с зафиксированными `clang-format-18` 18.1.3, `clang-tidy-18` 18.1.3 и `cppcheck` 2.13.0: форматирование, clang-tidy с `--warnings-as-errors=*` и `run_cppcheck.py`.
+
 ## Ссылки
 
 - OpenSpec: `openspec/specs/` (capability-спеки этого репозитория)
