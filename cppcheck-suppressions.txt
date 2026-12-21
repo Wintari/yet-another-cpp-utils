@@ -6,3 +6,9 @@
 # Add a suppression only with a short reason in the PR; prefer fixing the finding.
 
 # No project-specific suppressions in the base template yet.
+
+# cppcheck 2.13 cannot see structured-binding field access, so it marks reflect test fields unused.
+unusedStructMember:**/libs/reflect/tests/reflect_tests.cpp
+
+# cppcheck 2.13 cannot track the static failure counter mutated by the tests lambdas.
+knownConditionTrueFalse:**/libs/reflect/tests/reflect_tests.cpp
