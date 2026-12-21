@@ -1,7 +1,9 @@
 name: CI
 
+# Feature-branch pushes are covered by pull_request; run push CI only after a merge to main.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
