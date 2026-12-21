@@ -1,5 +1,6 @@
 ﻿#include "yautils/reflect.hpp"
 
+#include <array>
 #include <concepts>
 #include <cstddef>
 #include <iostream>
@@ -332,6 +333,33 @@ constexpr bool emptyVisited = []
     return called;
 }();
 static_assert(emptyVisited);
+
+static_assert(noexcept(reflect::forEachFieldIndex<Body>([](auto) noexcept {})));
+static_assert(std::same_as<decltype(reflect::forEachFieldIndex<Body>([](auto) noexcept {})), void>);
+static_assert(std::same_as<decltype(reflect::forEachFieldIndex<Body>([](auto) { return 7; })), void>);
+
+constexpr auto bodyIndices = []
+{
+    std::array<std::size_t, reflect::fieldsCount<Body>()> result {};
+    std::size_t                                           next = 0;
+    reflect::forEachFieldIndex<Body>(
+        [&](auto index)
+        {
+            constexpr auto current = decltype(index)::value;
+            static_assert(std::same_as<decltype(index), std::integral_constant<std::size_t, current>>);
+            result.at(next++) = current;
+        });
+    return result;
+}();
+static_assert(bodyIndices == std::array<std::size_t, 2> {0, 1});
+
+constexpr bool emptyIndexVisited = []
+{
+    bool called = false;
+    reflect::forEachFieldIndex<Empty>([&](auto) { called = true; });
+    return called;
+}();
+static_assert(not emptyIndexVisited);
 
 constexpr int lastField64 = []
 {

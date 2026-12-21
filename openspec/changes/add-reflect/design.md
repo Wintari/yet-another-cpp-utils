@@ -2,7 +2,7 @@
 
 ## Context
 
-См. `proposal.md` — нужен минимальный compile-time слой для разложения DTO-агрегата на поля. Требования зафиксированы в `specs/reflect/spec.md`; они умышленно уже, чем у `qlibs/reflect`: только `fieldsCount`, `FieldType`, `FieldsTuple`, `fields`, `getField` и `forEachField`, без имён, offset, enum-рефлексии и `source_location`.
+См. `proposal.md` — нужен минимальный compile-time слой для разложения DTO-агрегата на поля. Требования зафиксированы в `specs/reflect/spec.md`; они умышленно уже, чем у `qlibs/reflect`: только `fieldsCount`, `FieldType`, `FieldsTuple`, `fields`, `getField`, `forEachField` и `forEachFieldIndex`, без имён, offset, enum-рефлексии и `source_location`.
 
 В проекте уже есть header-only библиотека `expected` и CMake-хелперы; новая библиотека должна следовать тем же правилам: C++20, namespace `yautils`, camelCase/CamelCase без snake_case, только `and`/`or`/`not`, `noexcept`, сборка с `-fno-exceptions` и `-fno-rtti`.
 
@@ -47,11 +47,16 @@ using FieldType = std::remove_cvref_t<decltype(getField<Index>(std::declval<Body
 
 template <class BodyT, class VisitorT>
 constexpr decltype(auto) forEachField(BodyT&& body, VisitorT&& visitor) noexcept;
+
+template <class BodyT, class VisitorT>
+constexpr void forEachFieldIndex(VisitorT visitor) noexcept;
 ```
 
 Каноническая операция — `fields(body)`: она возвращает `std::tuple<FieldType&...>` для lvalue, `std::tuple<const FieldType&...>` для const lvalue, `std::tuple<FieldType&&...>` для rvalue и `std::tuple<const FieldType&&...>` для const rvalue. Поля идут в порядке объявления. Пользователь может работать с результатом через `std::get`, `std::apply`, `std::tuple_size` и `std::tuple_element`. `FieldsTuple<Body>` даёт tuple объявленных типов (без ссылок и cv) для type-level кода; `FieldType<Index, Body>` — один элемент этого tuple. `getField<Index>(body)` — тонкая обёртка над `std::get<Index>(fields(body))`; при ошибке индекса её `static_assert` срабатывает раньше остальных последствий.
 
-`forEachField(body, visitor)` — тонкая обёртка над `std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)))`: visitor получает все ссылки на поля одним вызовом в порядке объявления, результат visitor’а возвращается. Категории cvref сохраняются; для пустого агрегата visitor вызывается один раз с нулём аргументов. Это заменило прежний index-based `forEachField<Body>(visitor)`; индексный обход при необходимости строится пользователем через `std::index_sequence`.
+`forEachField(body, visitor)` — тонкая обёртка над `std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)))`: visitor получает все ссылки на поля одним вызовом в порядке объявления, результат visitor’а возвращается. Категории cvref сохраняются; для пустого агрегата visitor вызывается один раз с нулём аргументов.
+
+`forEachFieldIndex<Body>(visitor)` — type-level вариант без объекта: visitor вызывается по одному разу на каждый индекс в порядке объявления и получает `std::integral_constant<std::size_t, Index>`; функция возвращает `void`, visitor передаётся по значению и вызывается как lvalue. Основной use-case — compile-time метаданные и таблицы по `FieldType<Index, Body>`, когда есть только тип. Это прежний index-based `forEachField` под явным именем; обход самих полей делается через `forEachField` или `std::apply`.
 
 ### Разложение через tuple и генерация
 
@@ -89,7 +94,7 @@ constexpr decltype(auto) forEachField(BodyT&& body, VisitorT&& visitor) noexcept
 
 ### Тесты
 
-Тесты пишутся до реализации (spec → test → code): `static_assert` для `fieldsCount`/`fields`/`FieldsTuple`/`FieldType`/категорий `getField`/`noexcept`; проверка ссылок `fields` на lvalue, const и rvalue; compile-time обход полей через `forEachField` (порядок, мутация, возврат visitor’а); runtime-проверка мутации через `fields` и `getField`; пустой агрегат; `maxFields` (64 по умолчанию, все индексы); граничные значения 1 и 3; тип без конструктора по умолчанию (fallback); типы-обёртки, `std::optional`, move-only, const/volatile поля. Отрицательные compile-time случаи (>maxFields, неверный индекс, `FieldType` с неверным индексом, неагрегат, array/union/base/bit-field/reference/private) — отдельные файлы `tests/compileFail`, проверяемые `runCompileFail.cmake` (нулевой результат запрещён, ожидается `static assertion failed`).
+Тесты пишутся до реализации (spec → test → code): `static_assert` для `fieldsCount`/`fields`/`FieldsTuple`/`FieldType`/категорий `getField`/`noexcept`; проверка ссылок `fields` на lvalue, const и rvalue; compile-time обход полей через `forEachField` (порядок, мутация, возврат visitor’а) и индексов через `forEachFieldIndex` (порядок, пустой агрегат); runtime-проверка мутации через `fields` и `getField`; пустой агрегат; `maxFields` (64 по умолчанию, все индексы); граничные значения 1 и 3; тип без конструктора по умолчанию (fallback); типы-обёртки, `std::optional`, move-only, const/volatile поля. Отрицательные compile-time случаи (>maxFields, неверный индекс, `FieldType` с неверным индексом, неагрегат, array/union/base/bit-field/reference/private) — отдельные файлы `tests/compileFail`, проверяемые `runCompileFail.cmake` (нулевой результат запрещён, ожидается `static assertion failed`).
 
 ## Risks / Trade-offs
 

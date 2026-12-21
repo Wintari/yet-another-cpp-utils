@@ -209,6 +209,23 @@ constexpr decltype(auto) forEachField(BodyT&& body, VisitorT&& visitor) noexcept
 {
     return std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)));
 }
+namespace detail
+{
+template <class VisitorT, std::size_t... Indices>
+constexpr void forEachFieldIndexImpl(VisitorT&                                        visitor,
+                                     [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
+{
+    (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
+}
+}  // namespace detail
+
+template <class BodyT, class VisitorT>
+constexpr void forEachFieldIndex(VisitorT visitor) noexcept
+{
+    using Body = std::remove_cvref_t<BodyT>;
+    detail::forEachFieldIndexImpl(visitor, std::make_index_sequence<fieldsCount<Body>()> {});
+}
+
 }  // namespace yautils::reflect
 
 #endif
