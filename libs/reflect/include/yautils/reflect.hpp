@@ -40,7 +40,7 @@ consteval bool canInitializeWithFields([[maybe_unused]] std::index_sequence<Indi
 template <class BodyT, std::size_t Count>
 consteval bool canInitializeWithFields() noexcept
 {
-    return detail::canInitializeWithFields<BodyT>(std::make_index_sequence<Count> {});
+    return canInitializeWithFields<BodyT>(std::make_index_sequence<Count> {});
 }
 
 // Searches [Low, High): Low is known initializable, High is a known-invalid exclusive sentinel.
@@ -66,8 +66,8 @@ consteval std::size_t fieldsCountSearch() noexcept
     }
 }
 
-// Fallback for aggregates that are not value-initializable from zero arguments. Such types are rare, but the old
-// linear probe accepted them; keep that behavior while using binary search for the normal case.
+// Fallback for a non-default-constructible aggregate field: canInitializeWithFields<BodyT, 0>() is false, so the
+// binary-search invariant does not hold and the first valid count has to be found linearly.
 template <class BodyT, std::size_t Count>
 consteval std::size_t fieldsCountLinear() noexcept
 {
@@ -128,21 +128,17 @@ inline constexpr bool fieldsTupleContainsArray<std::tuple<FieldRefsT...>> =
     (std::is_array_v<std::remove_reference_t<FieldRefsT>> or ...);
 
 template <class BodyT, std::size_t Count>
-concept FieldsBindable =
-    requires(BodyT& body) { detail::fieldsImpl<BodyT&>(body, std::integral_constant<std::size_t, Count> {}); };
-
-template <class BodyT, std::size_t Count>
 consteval bool fieldsAreSupported() noexcept
 {
-    if constexpr (not FieldsBindable<BodyT, Count>)
+    if constexpr (requires(BodyT& body) { fieldsImpl<BodyT&>(body, std::integral_constant<std::size_t, Count> {}); })
     {
-        return false;
+        using FieldsT =
+            decltype(fieldsImpl<BodyT&>(std::declval<BodyT&>(), std::integral_constant<std::size_t, Count> {}));
+        return not fieldsTupleContainsArray<FieldsT>;
     }
     else
     {
-        using FieldsT =
-            decltype(detail::fieldsImpl<BodyT&>(std::declval<BodyT&>(), std::integral_constant<std::size_t, Count> {}));
-        return not fieldsTupleContainsArray<FieldsT>;
+        return false;
     }
 }
 
@@ -156,8 +152,7 @@ struct FieldsTupleOf<std::tuple<FieldRefsT...>>
 };
 
 template <class VisitorT, std::size_t... Indices>
-constexpr void forEachFieldIndexImpl(VisitorT&                                        visitor,
-                                     [[maybe_unused]] std::index_sequence<Indices...> indices) noexcept
+constexpr void forEachFieldIndexImpl(VisitorT& visitor, [[maybe_unused]] std::index_sequence<Indices...> seq) noexcept
 {
     (static_cast<void>(visitor(std::integral_constant<std::size_t, Indices> {})), ...);
 }

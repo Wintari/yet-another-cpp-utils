@@ -53,3 +53,4 @@
 - [x] 8.8 Consolidate all reflect `detail` helpers into one namespace block.
 - [x] 8.9 Make generated `reflectFields.hpp` self-contained (include guard, includes, namespace detail, forward declaration) and include it via `<yautils/detail/reflectFields.hpp>` at the very top of `reflect.hpp`.
 - [x] 8.10 Remove the `checkedFieldsCount` wrapper: perform the aggregate/limit/fieldsAreSupported checks directly in public `fieldsCount<Body>()`, and let `fields()` call `fieldsCount()`. Keep only the algorithmic helpers needed for count probing.
+- [x] 8.11 Final cosmetic cleanup: removed redundant `detail::` qualifiers inside `namespace detail`, folded single-use `FieldsBindable` into `fieldsAreSupported`, shortened the fallback comment. Kept named `[[maybe_unused]]` index-sequence parameters because clang-tidy `readability-named-parameter` requires names; shortened the forEachFieldIndexImpl one to `seq` so the signature fits one line.
