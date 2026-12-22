@@ -11,5 +11,5 @@
 
 - [x] 2.1 Run full configure/build, all ctest targets, clang-format, clang-tidy `--warnings-as-errors=*`, cppcheck and `openspec validate --all --strict`.
 - [x] 2.2 Update README/design; archive this change and validate.
-- [ ] 2.3 Commit and push pointer-slot follow-up to PR #3; wait for GitHub Actions.
-- [ ] 2.4 Attempt Orbit Profiler at D:\Desktop\ORBIT_PROFILER_1.0.2 on the lookup benchmark; record whether profiling was possible and any findings.
+- [x] 2.3 Commit and push pointer-slot follow-up to PR #3; wait for GitHub Actions.
+- [x] 2.4 Attempt profiling: Orbit 1.0.2 refused to start without elevation; VTune 2026.8.1 software hotspots collected, hardware uarch-exploration blocked by missing sampling driver/admin. See design.md.

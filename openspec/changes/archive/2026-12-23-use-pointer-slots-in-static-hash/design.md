@@ -77,3 +77,10 @@ Pointer-Swiss на N=64 fallback чуть медленнее control (~2–5%), 
 - [Указатель на `Entries` зависит от времени жизни template-parameter object] → он статический; проверено constexpr-компиляцией и тестами. Указатели на собственные массивы таблицы не используются.
 - [Non-copyable ломает код, который копировал таблицу] → копирование бессмысленно и теперь явно запрещено; возврат из makeMap остаётся корректным через copy elision.
 - [Абсолютные циклы зависят от машины и шума] → выводы основаны на относительных сравнениях в одном процессе; числа в design — ориентир, не контракт.
+
+## Профилирование VTune
+
+- `vtune.exe` 2026.8.1 найден в `D:\Program Files (x86)\Intel\oneAPI\vtune\2026.8\bin64`; CLI работает. `uarch-exploration` падает с «Cannot enable Hardware Event-Based Sampling or Hardware Tracing»: нужен загруженный sampling driver или запуск от администратора. Текущая оболочка имеет medium integrity, а политика запрещает повышение прав. `amplxe-sepreg.exe` тоже требует elevation.
+- `hotspots -knob sampling-mode=sw` работает (10 мс интервал, поэтому числа — ориентир). Для `vtuneTarget.exe` (1 млрд lookup): PHF64 — 0.682 с CPU, `run` 0.396 с и `PerfectMap::find` 0.286 с; pointer-Swiss64 — 1.009 с, `run` 0.507 с и `PointerSwissMap::find` 0.502 с; Swiss256 — 0.950 с, `find` 0.682 с; Swiss1024 — 1.218 с, `find` 0.605 с. Внутри PHF-`find` больше всего сэмплов на строке загрузки слота (263) — ~36%, на вычислении индекса/хэша (262) — ~29%, на проверке ключа/возврате (264) — ~13%.
+- Orbit Profiler 1.0.2 из `D:\Desktop\ORBIT_PROFILER_1.0.2` — GUI с manifest, требующим elevation: прямой запуск возвращает «The requested operation requires elevation». Попытка CUA получила таймаут согласия; не повторялась.
+- Вывод: программные hotspots локализуют время в `find` (загрузка слота + хэш), но отличить memory bound от latency/branch bound без hardware counters нельзя. Для этого нужен запуск VTune от администратора (или зарегистрированный sampling driver).
