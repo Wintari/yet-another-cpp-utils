@@ -88,14 +88,14 @@ struct Payload
 consteval auto makeLongChainEntries() noexcept
 {
     std::array<std::pair<std::uint64_t, std::uint64_t>, 65> entries {};
-    std::size_t                                             count = 0;
-    for (std::uint64_t candidate = 1; count < entries.size(); ++candidate)
+    auto*                                                   next = entries.begin();
+    for (std::uint64_t candidate = 1; next != entries.end(); ++candidate)
     {
         const auto homeSlot = (candidate * staticHash::detail::swissMix) >> 55U;
         if (homeSlot == 0)
         {
-            staticHash::detail::elementAt(entries, count) = {candidate, (candidate * 2U) + 1U};
-            ++count;
+            *next = {candidate, (candidate * 2U) + 1U};
+            ++next;
         }
     }
     return entries;
@@ -240,6 +240,17 @@ static_assert(longChainEntries.front().first == 233U and longChainEntries.back()
 static_assert(containsEveryEntry(longChainEntries, longChainMap));
 static_assert(longChainMap.find(firstAbsentKey(longChainEntries)) == nullptr);
 static_assert(longChainMap.find(33448U) == nullptr);  // same Swiss home slot as the 65-key chain, but not present
+
+static_assert(not std::is_copy_constructible_v<decltype(emptyMap)> and
+              not std::is_move_constructible_v<decltype(emptyMap)>);
+static_assert(not std::is_copy_constructible_v<decltype(singleMap)> and
+              not std::is_move_constructible_v<decltype(singleMap)>);
+static_assert(not std::is_copy_constructible_v<decltype(smallMap)> and
+              not std::is_move_constructible_v<decltype(smallMap)>);
+static_assert(not std::is_copy_constructible_v<decltype(fallbackMap)> and
+              not std::is_move_constructible_v<decltype(fallbackMap)>);
+static_assert(not std::is_copy_constructible_v<decltype(map65)> and not std::is_move_constructible_v<decltype(map65)>);
+static_assert(not std::is_copy_assignable_v<decltype(map65)> and not std::is_move_assignable_v<decltype(map65)>);
 
 void testRuntime()
 {

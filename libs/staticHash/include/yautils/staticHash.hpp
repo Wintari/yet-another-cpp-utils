@@ -193,20 +193,19 @@ consteval BuildPlan buildPlan() noexcept
 
 constexpr std::uint64_t swissMix = 0x9e3779b97f4a7c15ULL;
 
-template <class ElementT, std::size_t Size>
-constexpr ElementT& elementAt(std::array<ElementT, Size>& array, std::size_t index) noexcept
+struct NonCopyableTable
 {
-    return *(array.data() + index);
-}
+    constexpr NonCopyableTable() noexcept = default;
 
-template <class ElementT, std::size_t Size>
-constexpr const ElementT& elementAt(const std::array<ElementT, Size>& array, std::size_t index) noexcept
-{
-    return *(array.data() + index);
-}
+    NonCopyableTable(const NonCopyableTable&)            = delete;
+    NonCopyableTable& operator=(const NonCopyableTable&) = delete;
+    NonCopyableTable(NonCopyableTable&&)                 = delete;
+    NonCopyableTable& operator=(NonCopyableTable&&)      = delete;
+    constexpr ~NonCopyableTable() noexcept               = default;
+};
 
 template <class KeyT, class ValueT>
-struct EmptyMap
+struct EmptyMap : NonCopyableTable
 {
     // API consistency: every table plan exposes find as an instance method.
     // cppcheck-suppress functionStatic
@@ -214,29 +213,28 @@ struct EmptyMap
 };
 
 template <class KeyT, class ValueT>
-struct SingletonMap
+struct SingletonMap : NonCopyableTable
 {
-    constexpr SingletonMap(KeyT selectedKey, const ValueT& selectedValue) noexcept
+    constexpr SingletonMap(KeyT selectedKey, const ValueT* selectedValue) noexcept
         : key(selectedKey)
         , value(selectedValue)
     {
     }
 
-    [[nodiscard]] constexpr const ValueT* find(KeyT query) const noexcept { return query == key ? &value : nullptr; }
+    [[nodiscard]] constexpr const ValueT* find(KeyT query) const noexcept { return query == key ? value : nullptr; }
 
 private:
-    KeyT   key {};
-    ValueT value {};
+    KeyT          key {};
+    const ValueT* value {};
 };
 
 template <class KeyT, class ValueT, std::size_t Size, std::size_t Slots>
-struct PerfectMap
+struct PerfectMap : NonCopyableTable
 {
     struct Slot
     {
-        KeyT   key {};
-        ValueT value {};
-        bool   occupied {};
+        KeyT          key {};
+        const ValueT* value {};
     };
 
 private:
@@ -248,50 +246,54 @@ public:
                          std::uint64_t                                    selectedMultiplier) noexcept
         : multiplier(selectedMultiplier)
     {
+        auto* data = slots.data();
         for (const auto& entry : entries)
         {
             const auto index =
                 static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * multiplier) >> shiftFor<Slots>());
-            elementAt(slots, index).key      = entry.first;
-            elementAt(slots, index).value    = entry.second;
-            elementAt(slots, index).occupied = true;
+            data[index].key   = entry.first;
+            data[index].value = &entry.second;
         }
     }
 
     [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
     {
-        const auto& slot =
-            elementAt(slots,
-                      static_cast<std::size_t>((static_cast<std::uint64_t>(key) * multiplier) >> shiftFor<Slots>()));
-        return slot.occupied and slot.key == key ? &slot.value : nullptr;
+        const auto index =
+            static_cast<std::size_t>((static_cast<std::uint64_t>(key) * multiplier) >> shiftFor<Slots>());
+        const auto& slot = slots.data()[index];
+        return slot.key == key ? slot.value : nullptr;
     }
 };
 
 template <class KeyT, class ValueT, std::size_t Size, std::size_t Slots>
-struct SwissMap
+struct PointerSwissMap : NonCopyableTable
 {
     static_assert(Slots > Size);
     static_assert(std::has_single_bit(Slots));
 
+    struct Slot
+    {
+        KeyT          key {};
+        const ValueT* value {};
+    };
+
 private:
-    alignas(64) std::array<std::uint8_t, Slots> control {};
-    alignas(64) std::array<KeyT, Slots> keys {};
-    alignas(64) std::array<ValueT, Slots> values {};
+    alignas(64) std::array<Slot, Slots> slots {};
 
 public:
-    explicit constexpr SwissMap(const std::array<std::pair<KeyT, ValueT>, Size>& entries) noexcept
+    explicit constexpr PointerSwissMap(const std::array<std::pair<KeyT, ValueT>, Size>& entries) noexcept
     {
+        auto* data = slots.data();
         for (const auto& entry : entries)
         {
             auto index =
                 static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * swissMix) >> shiftFor<Slots>());
             for (;;)
             {
-                if (elementAt(control, index) == 0)
+                if (data[index].value == nullptr)
                 {
-                    elementAt(control, index) = 1;
-                    elementAt(keys, index)    = entry.first;
-                    elementAt(values, index)  = entry.second;
+                    data[index].key   = entry.first;
+                    data[index].value = &entry.second;
                     break;
                 }
                 index = (index + 1) & (Slots - 1);
@@ -304,13 +306,70 @@ public:
         auto index = static_cast<std::size_t>((static_cast<std::uint64_t>(key) * swissMix) >> shiftFor<Slots>());
         for (;;)
         {
-            if (elementAt(control, index) == 0)
+            const auto& slot = slots.data()[index];
+            if (slot.value == nullptr)
             {
                 return nullptr;
             }
-            if (elementAt(keys, index) == key)
+            if (slot.key == key)
             {
-                return &elementAt(values, index);
+                return slot.value;
+            }
+            index = (index + 1) & (Slots - 1);
+        }
+    }
+};
+
+template <class KeyT, class ValueT, std::size_t Size, std::size_t Slots>
+struct SwissMap : NonCopyableTable
+{
+    static_assert(Slots > Size);
+    static_assert(std::has_single_bit(Slots));
+
+private:
+    alignas(64) std::array<std::uint8_t, Slots> control {};
+    alignas(64) std::array<KeyT, Slots> keys {};
+    alignas(64) std::array<ValueT, Slots> values {};
+
+public:
+    explicit constexpr SwissMap(const std::array<std::pair<KeyT, ValueT>, Size>& entries) noexcept
+    {
+        auto* controlData = control.data();
+        auto* keysData    = keys.data();
+        auto* valuesData  = values.data();
+        for (const auto& entry : entries)
+        {
+            auto index =
+                static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * swissMix) >> shiftFor<Slots>());
+            for (;;)
+            {
+                if (controlData[index] == 0)
+                {
+                    controlData[index] = 1;
+                    keysData[index]    = entry.first;
+                    valuesData[index]  = entry.second;
+                    break;
+                }
+                index = (index + 1) & (Slots - 1);
+            }
+        }
+    }
+
+    [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
+    {
+        auto        index = static_cast<std::size_t>((static_cast<std::uint64_t>(key) * swissMix) >> shiftFor<Slots>());
+        const auto* controlData = control.data();
+        const auto* keysData    = keys.data();
+        const auto* valuesData  = values.data();
+        for (;;)
+        {
+            if (controlData[index] == 0)
+            {
+                return nullptr;
+            }
+            if (keysData[index] == key)
+            {
+                return &valuesData[index];
             }
             index = (index + 1) & (Slots - 1);
         }
@@ -358,7 +417,7 @@ template <auto Entries>
                 }
                 else if constexpr (size == 1)
                 {
-                    return detail::SingletonMap<KeyT, ValueT> {Entries.front().first, Entries.front().second};
+                    return detail::SingletonMap<KeyT, ValueT> {Entries.front().first, &Entries.front().second};
                 }
                 else if constexpr (size > 64)
                 {
@@ -374,7 +433,7 @@ template <auto Entries>
                     }
                     else
                     {
-                        return detail::SwissMap<KeyT, ValueT, size, plan.slots> {Entries};
+                        return detail::PointerSwissMap<KeyT, ValueT, size, plan.slots> {Entries};
                     }
                 }
             }
