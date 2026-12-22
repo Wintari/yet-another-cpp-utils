@@ -221,6 +221,8 @@ static_assert(staticHash::detail::buildPlan<fallbackEntries>().kind == staticHas
 
 inline constexpr auto entries65 = makeRandomEntries<65>(0);
 inline constexpr auto map65     = staticHash::makeMap<entries65>();
+static_assert(std::is_same_v<std::remove_cvref_t<decltype(map65)>,
+                             staticHash::detail::PointerSwissMap<std::uint64_t, std::uint64_t, 65, 512>>);
 static_assert(containsEveryEntry(entries65, map65));
 static_assert(map65.find(firstAbsentKey(entries65)) == nullptr);
 static_assert(map65.find(0U) == nullptr);
@@ -232,6 +234,8 @@ static_assert(zeroSwissMap.find(65U) == nullptr);
 
 inline constexpr auto entries1024 = makeRandomEntries<1024>(0);
 inline constexpr auto map1024     = staticHash::makeMap<entries1024>();
+static_assert(std::is_same_v<std::remove_cvref_t<decltype(map1024)>,
+                             staticHash::detail::PointerSwissMap<std::uint64_t, std::uint64_t, 1024, 4096>>);
 static_assert(containsEveryEntry(entries1024, map1024));
 static_assert(map1024.find(firstAbsentKey(entries1024)) == nullptr);
 inline constexpr auto longChainEntries = makeLongChainEntries();

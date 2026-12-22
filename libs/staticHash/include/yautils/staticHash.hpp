@@ -320,61 +320,6 @@ public:
     }
 };
 
-template <class KeyT, class ValueT, std::size_t Size, std::size_t Slots>
-struct SwissMap : NonCopyableTable
-{
-    static_assert(Slots > Size);
-    static_assert(std::has_single_bit(Slots));
-
-private:
-    alignas(64) std::array<std::uint8_t, Slots> control {};
-    alignas(64) std::array<KeyT, Slots> keys {};
-    alignas(64) std::array<ValueT, Slots> values {};
-
-public:
-    explicit constexpr SwissMap(const std::array<std::pair<KeyT, ValueT>, Size>& entries) noexcept
-    {
-        auto* controlData = control.data();
-        auto* keysData    = keys.data();
-        auto* valuesData  = values.data();
-        for (const auto& entry : entries)
-        {
-            auto index =
-                static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * swissMix) >> shiftFor<Slots>());
-            for (;;)
-            {
-                if (controlData[index] == 0)
-                {
-                    controlData[index] = 1;
-                    keysData[index]    = entry.first;
-                    valuesData[index]  = entry.second;
-                    break;
-                }
-                index = (index + 1) & (Slots - 1);
-            }
-        }
-    }
-
-    [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
-    {
-        auto        index = static_cast<std::size_t>((static_cast<std::uint64_t>(key) * swissMix) >> shiftFor<Slots>());
-        const auto* controlData = control.data();
-        const auto* keysData    = keys.data();
-        const auto* valuesData  = values.data();
-        for (;;)
-        {
-            if (controlData[index] == 0)
-            {
-                return nullptr;
-            }
-            if (keysData[index] == key)
-            {
-                return &valuesData[index];
-            }
-            index = (index + 1) & (Slots - 1);
-        }
-    }
-};
 }  // namespace detail
 
 template <auto Entries>
@@ -422,7 +367,7 @@ template <auto Entries>
                 else if constexpr (size > 64)
                 {
                     constexpr auto slots = 4 * std::bit_ceil(size);
-                    return detail::SwissMap<KeyT, ValueT, size, slots> {Entries};
+                    return detail::PointerSwissMap<KeyT, ValueT, size, slots> {Entries};
                 }
                 else
                 {
