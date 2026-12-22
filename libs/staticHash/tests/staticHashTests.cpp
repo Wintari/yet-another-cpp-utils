@@ -101,9 +101,22 @@ consteval auto makeLongChainEntries() noexcept
     return entries;
 }
 
+consteval auto makeZeroSwissEntries() noexcept
+{
+    std::array<std::pair<std::uint64_t, std::uint64_t>, 65> entries {};
+    std::uint64_t                                           key = 0;
+    for (auto& entry : entries)
+    {
+        entry = {key, (key * 3U) + 1U};
+        ++key;
+    }
+    return entries;
+}
+
 inline constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 0> emptyEntries {};
 inline constexpr auto                                                   emptyMap = staticHash::makeMap<emptyEntries>();
 static_assert(emptyMap.find(1U) == nullptr);
+static_assert(emptyMap.find(0U) == nullptr);
 
 inline constexpr std::array emptySlotZeroEntries {
     std::pair {2U, 20U},
@@ -122,6 +135,14 @@ inline constexpr std::array singleEntries {
 inline constexpr auto singleMap = staticHash::makeMap<singleEntries>();
 static_assert(singleMap.find(7U) != nullptr and *singleMap.find(7U) == 70U);
 static_assert(singleMap.find(8U) == nullptr);
+static_assert(singleMap.find(0U) == nullptr);
+
+inline constexpr std::array zeroSingletonEntries {
+    std::pair {0U, 100U},
+};
+inline constexpr auto zeroSingletonMap = staticHash::makeMap<zeroSingletonEntries>();
+static_assert(zeroSingletonMap.find(0U) != nullptr and *zeroSingletonMap.find(0U) == 100U);
+static_assert(zeroSingletonMap.find(1U) == nullptr);
 
 inline constexpr std::array smallEntries {
     std::pair {3U, 30U},
@@ -131,6 +152,17 @@ inline constexpr std::array smallEntries {
 inline constexpr auto smallMap = staticHash::makeMap<smallEntries>();
 static_assert(containsEveryEntry(smallEntries, smallMap));
 static_assert(smallMap.find(4U) == nullptr);
+
+inline constexpr std::array zeroPhfEntries {
+    std::pair {0U, 100U},
+    std::pair {1U, 11U },
+    std::pair {2U, 22U },
+};
+inline constexpr auto zeroPhfMap = staticHash::makeMap<zeroPhfEntries>();
+static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().kind == staticHash::detail::PlanKind::Perfect);
+static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().slots == 4U);
+static_assert(zeroPhfMap.find(0U) != nullptr and *zeroPhfMap.find(0U) == 100U);
+static_assert(zeroPhfMap.find(3U) == nullptr);
 
 inline constexpr std::array<std::pair<std::uint8_t, unsigned>, 3> uint8Entries {
     {
@@ -178,6 +210,7 @@ static_assert(containsEveryEntry(phfEntries, phfMap));
 static_assert(noexcept(staticHash::makeMap<phfEntries>()));
 static_assert(phfMap.find(firstAbsentKey(phfEntries)) == nullptr);
 static_assert(noexcept(phfMap.find(0U)));
+static_assert(phfMap.find(0U) == nullptr);
 static_assert(staticHash::detail::buildPlan<phfEntries>().kind == staticHash::detail::PlanKind::Perfect);
 
 inline constexpr auto fallbackEntries = makeRandomEntries<64>(1000);
@@ -190,6 +223,12 @@ inline constexpr auto entries65 = makeRandomEntries<65>(0);
 inline constexpr auto map65     = staticHash::makeMap<entries65>();
 static_assert(containsEveryEntry(entries65, map65));
 static_assert(map65.find(firstAbsentKey(entries65)) == nullptr);
+static_assert(map65.find(0U) == nullptr);
+
+inline constexpr auto zeroSwissEntries = makeZeroSwissEntries();
+inline constexpr auto zeroSwissMap     = staticHash::makeMap<zeroSwissEntries>();
+static_assert(zeroSwissMap.find(0U) != nullptr and *zeroSwissMap.find(0U) == 1U);
+static_assert(zeroSwissMap.find(65U) == nullptr);
 
 inline constexpr auto entries1024 = makeRandomEntries<1024>(0);
 inline constexpr auto map1024     = staticHash::makeMap<entries1024>();
@@ -207,6 +246,10 @@ void testRuntime()
     check(smallMap.find(2U) != nullptr and *smallMap.find(2U) == 20U, "find returns a pointer to a stored value");
     check(smallMap.find(5U) == nullptr, "find returns nullptr for an absent key");
     check(emptySlotZeroMap.find(0U) == nullptr, "find(0) is a miss even when the PHF table has an empty zero slot");
+    check(zeroSingletonMap.find(0U) != nullptr and *zeroSingletonMap.find(0U) == 100U,
+          "the singleton table supports key 0");
+    check(zeroPhfMap.find(0U) != nullptr and *zeroPhfMap.find(0U) == 100U, "the PHF table supports key 0");
+    check(zeroSwissMap.find(0U) != nullptr and *zeroSwissMap.find(0U) == 1U, "the Swiss table supports key 0");
     check(phfMap.find(phfEntries.front().first) != nullptr, "the PHF path returns a stored value");
     check(nextTierMap.find(nextTierEntries.front().first) != nullptr, "PHF succeeds after an exhausted capacity tier");
     check(phfMap.find(firstAbsentKey(phfEntries)) == nullptr, "the PHF path rejects an absent key");

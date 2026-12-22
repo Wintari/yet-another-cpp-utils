@@ -12,7 +12,7 @@
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
 - [`libs/reflect`](libs/reflect/README.md) — `fieldsCount`, `fields`, `FieldsTuple`, `FieldType`, `getField` и `forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
-- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая `yautils::staticHash` map для положительных целочисленных ключей: PHF fast path и uncapped SoA Swiss fallback.
+- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая `yautils::staticHash` map для беззнаковых целочисленных ключей: PHF fast path и uncapped SoA Swiss fallback.
 
 ## Процесс
 

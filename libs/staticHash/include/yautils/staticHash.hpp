@@ -64,12 +64,6 @@ template <class KeyT, class ValueT, std::size_t Size>
 inline constexpr bool isEntryArray<std::array<std::pair<KeyT, ValueT>, Size>> = true;
 
 template <auto Entries>
-consteval bool allKeysPositive() noexcept
-{
-    return std::ranges::all_of(Entries, [](const auto& entry) { return entry.first != 0; });
-}
-
-template <auto Entries>
 consteval bool hasDuplicateKeys() noexcept
 {
     for (std::size_t i = 0; i < Entries.size(); ++i)
@@ -242,6 +236,7 @@ struct PerfectMap
     {
         KeyT   key {};
         ValueT value {};
+        bool   occupied {};
     };
 
 private:
@@ -257,21 +252,18 @@ public:
         {
             const auto index =
                 static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * multiplier) >> shiftFor<Slots>());
-            elementAt(slots, index).key   = entry.first;
-            elementAt(slots, index).value = entry.second;
+            elementAt(slots, index).key      = entry.first;
+            elementAt(slots, index).value    = entry.second;
+            elementAt(slots, index).occupied = true;
         }
     }
 
     [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
     {
-        if (key == 0)
-        {
-            return nullptr;
-        }
         const auto& slot =
             elementAt(slots,
                       static_cast<std::size_t>((static_cast<std::uint64_t>(key) * multiplier) >> shiftFor<Slots>()));
-        return slot.key == key ? &slot.value : nullptr;
+        return slot.occupied and slot.key == key ? &slot.value : nullptr;
     }
 };
 
@@ -355,12 +347,10 @@ template <auto Entries>
             static_assert(
                 detail::valueOperationsAreConstexpr(ValueT {}, ValueT {}),
                 "yautils::staticHash values must support constexpr default construction, copying and copy assignment");
-            constexpr bool keysArePositive = detail::allKeysPositive<Entries>();
             constexpr bool keysAreDistinct = not detail::hasDuplicateKeys<Entries>();
-            static_assert(keysArePositive, "yautils::staticHash keys must be positive (non-zero)");
             static_assert(keysAreDistinct, "yautils::staticHash keys must be distinct");
 
-            if constexpr (keysArePositive and keysAreDistinct)
+            if constexpr (keysAreDistinct)
             {
                 if constexpr (size == 0)
                 {
