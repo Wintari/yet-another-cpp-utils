@@ -36,11 +36,11 @@ constexpr std::uint64_t mix(std::uint64_t value) noexcept
     return value ^ (value >> 31U);
 }
 
-template <std::size_t Size>
+template <std::size_t entrysCount>
 constexpr auto makeRandomEntries(std::uint64_t offset) noexcept
 {
-    std::array<std::pair<std::uint64_t, std::uint64_t>, Size> entries {};
-    std::size_t                                               index = 0;
+    std::array<std::pair<std::uint64_t, std::uint64_t>, entrysCount> entries {};
+    std::size_t                                                      index = 0;
     for (auto& entry : entries)
     {
         auto key = mix((2U * index) + 1U + offset);
@@ -108,11 +108,11 @@ consteval auto makeZeroSwissEntries() noexcept
     return entries;
 }
 
-template <std::size_t Size>
+template <std::size_t entrysCount>
 constexpr auto makeSequentialEntries() noexcept
 {
-    std::array<std::pair<std::uint64_t, std::uint64_t>, Size> entries {};
-    std::uint64_t                                             value = 0;
+    std::array<std::pair<std::uint64_t, std::uint64_t>, entrysCount> entries {};
+    std::uint64_t                                                    value = 0;
     for (auto& entry : entries)
     {
         entry = {value + 1U, value * 10U};

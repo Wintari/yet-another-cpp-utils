@@ -50,21 +50,21 @@ consteval bool valueOperationsAreConstexpr(ValueT first, ValueT second) noexcept
 template <class EntriesT>
 struct EntryTraits;
 
-template <class KeyT, class ValueT, std::size_t Size>
-struct EntryTraits<std::array<std::pair<KeyT, ValueT>, Size>>
+template <class KeyT, class ValueT, std::size_t entrysCount>
+struct EntryTraits<std::array<std::pair<KeyT, ValueT>, entrysCount>>
 {
     using KeyType                           = KeyT;
     using ValueType                         = ValueT;
-    static constexpr std::size_t entryCount = Size;
+    static constexpr std::size_t entryCount = entrysCount;
 };
 
 template <class EntriesT>
 inline constexpr bool isEntryArray = false;
 
-template <class KeyT, class ValueT, std::size_t Size>
-inline constexpr bool isEntryArray<std::array<std::pair<KeyT, ValueT>, Size>> = true;
+template <class KeyT, class ValueT, std::size_t entrysCount>
+inline constexpr bool isEntryArray<std::array<std::pair<KeyT, ValueT>, entrysCount>> = true;
 
-template <auto entries>  // NOLINT(readability-identifier-naming)
+template <auto entries>
 consteval bool hasDuplicateKeys() noexcept
 {
     if constexpr (entries.size() < 2)
@@ -86,7 +86,7 @@ consteval bool hasDuplicateKeys() noexcept
     }
 }
 
-template <std::size_t slotsCount>  // NOLINT(readability-identifier-naming)
+template <std::size_t slotsCount>
 consteval unsigned hashShiftFor() noexcept
 {
     static_assert(slotsCount >= 2 and std::has_single_bit(slotsCount));
@@ -124,7 +124,7 @@ consteval std::uint32_t attemptBudget(std::size_t entrysCount) noexcept
     return 0;
 }
 
-template <auto entries>  // NOLINT(readability-identifier-naming)
+template <auto entries>
 consteval BuildPlan buildPlan() noexcept
 {
     constexpr auto entrysCount = entries.size();
@@ -201,11 +201,7 @@ private:
     const ValueT* value {};
 };
 
-template <class KeyT,
-          class ValueT,
-          std::size_t   entrysCount,     // NOLINT(readability-identifier-naming)
-          std::uint64_t hashMultiplier,  // NOLINT(readability-identifier-naming)
-          bool          isPerfect>       // NOLINT(readability-identifier-naming)
+template <class KeyT, class ValueT, std::size_t entrysCount, std::uint64_t hashMultiplier, bool isPerfect>
 class PointerSwissMap : public NonCopyableTable
 {
     static constexpr std::size_t slotsCount = 4 * std::bit_ceil(entrysCount);
@@ -269,7 +265,7 @@ public:
 };
 }  // namespace detail
 
-template <auto entries>  // NOLINT(readability-identifier-naming)
+template <auto entries>
 [[nodiscard]] consteval auto makeMap() noexcept
 {
     using EntriesT = std::remove_cvref_t<decltype(entries)>;
