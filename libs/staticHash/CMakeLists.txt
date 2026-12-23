@@ -11,10 +11,6 @@ target_compile_definitions(cpp_utils_staticHash INTERFACE
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(cpp_utils_staticHash INTERFACE -fno-exceptions -fno-rtti)
 endif()
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    target_compile_options(cpp_utils_staticHash INTERFACE -fconstexpr-steps=8000000)
-endif()
-
 if(BUILD_TESTING)
     cpp_utils_add_test(staticHash tests/staticHashTests.cpp)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")

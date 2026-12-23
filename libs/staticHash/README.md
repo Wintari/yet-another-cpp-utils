@@ -1,6 +1,6 @@
 # staticHash
 
-Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей в namespace `yautils::staticHash`. Для небольших наборов строится perfect-hash fast path, а для остальных — открытая Swiss-таблица; lookup не требует runtime-инициализации или аллокаций.
+Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей в namespace `yautils::staticHash`. Для всех размеров N ≥ 2 один pointer-Swiss класс: makeMap ищет множитель с минимальной средней длиной пробирования (до perfect-раскладки), lookup не требует runtime-инициализации или аллокаций.
 
 ```cpp
 #include "yautils/staticHash.hpp"
@@ -25,7 +25,7 @@ static_assert(table.find(5U) == nullptr);
 
 ## API
 
-- `template <auto Entries> [[nodiscard]] consteval auto makeMap() noexcept` — строит таблицу для `Entries` типа `std::array<std::pair<KeyT, ValueT>, N>`; массив передаётся non-type template parameter (`makeMap<entries>()`).
+- `template <auto entries> [[nodiscard]] consteval auto makeMap() noexcept` — строит таблицу для `entries` типа `std::array<std::pair<KeyT, ValueT>, N>`; массив передаётся non-type template parameter (`makeMap<entries>()`).
 - У таблицы есть `[[nodiscard]] constexpr ValueT const* find(KeyT key) const noexcept`: указатель на значение при попадании и `nullptr` при промахе. Ключ проверяется полностью; unchecked-lookup нет.
 - Тип возвращаемой таблицы зависит от выбранного плана; используй `auto`, например `inline constexpr auto table = ...`. Тип можно передавать по ссылке/через `decltype`, но перечислять его вручную не нужно. Таблица **non-copyable и non-movable**; копировать её бессмысленно.
 - `maxKeys` — публичная `inline constexpr std::size_t`, по умолчанию 1024. `N <= maxKeys`; при превышении — ошибка компиляции. `N=0` и `N=1` поддерживаются.
@@ -35,12 +35,26 @@ static_assert(table.find(5U) == nullptr);
 
 ## Как строится таблица
 
-Ёмкость округляется до степени двойки: `B = std::bit_ceil(N)`, доступны уровни `B`, `2B` и `4B`. Индекс считается сдвигом произведения ключа на 64-битный множитель, без modulo и деления.
+Для всех N ≥ 2 ёмкость фиксирована: `B = std::bit_ceil(N)`, `slotsCount = 4B`; `hashShift = 64 − log2(slotsCount)`. Индекс — старшие биты `key * hashMultiplier`, без modulo и деления. Для N=0 и N=1 остаются EmptyMap и SingletonMap.
 
-- **PHF fast path (2 ≤ N ≤ 64).** Перебираются уровни и детерминированные нечётные множители из SplitMix64-последовательности. Для уровня проверяется, что все N ключей дают разные индексы. Бюджет попыток по уровням: 2–8 → `256 / 1024 / 2816`, 9–16 → `1024 / 3072`, 17–64 → `4096`. Слот — `{KeyT key; const ValueT* value}`; `nullptr` означает пустой слот, а `value` указывает на элемент `Entries`. `find` после несовпадения ключа сразу возвращает `nullptr`, иначе — `value`; отдельный `bool`/`control` не нужен.
-- **Swiss (все остальные случаи, включая N > 64).** `PointerSwissMap` на `4B` слотов использует pointer-слот `{KeyT key; const ValueT* value}` и `nullptr` как признак пустого слота; отдельного `control`-массива нет. Хэш — старшие биты `key * swissMix`, линейное пробирование до `nullptr`. Ограничения длины пробирования нет: при `4B > N` всегда есть пустой слот.
+Есть один тип таблицы — PointerSwissMap с приватными слотами `{KeyT key; const ValueT* value}`. Указатель ведёт на элемент `Entries`; пустой слот — `nullptr`; отдельного bool/control нет. Таблица non-copyable/non-movable.
 
-Если PHF не найден в бюджете, это не ошибка: таблица строится pointer-Swiss-путём. Для случайных ключей N=64 с бюджетом 4096 примерно в половине случаев срабатывает PHF, остальные уходят в pointer-Swiss; для меньших N доля PHF выше. Наборы N > 64 всегда используют pointer-Swiss.
+`makeMap<entries>()` вызывает `buildPlan`:
+
+- `hashMultiplier = splitMix64(attempt * 0x9e3779b97f4a7c15 + 77) | 1` для попыток `1..budget`;
+- каждая попытка считается линейной вставкой всех ключей: сумма длин успешного пробирования; `totalProbes == N` означает perfect (нулевые коллизии);
+- при perfect поиск сразу останавливается, план получает `isPerfect = true`;
+- если бюджет исчерпан — выбирается кандидат с минимальной средней длиной пробирования, `isPerfect = false`.
+
+Бюджеты попыток (бит ceil(N) → попыток; откалиброваны под Clang 23.1.8 с дефолтным лимитом 1 048 576 constexpr-шагов, без специальных флагов):
+
+| bitceil(N) | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| attempts | 16384 | 8192 | 8192 | 4096 | 2048 | 1024 | 512 | 256 | 128 | 64 |
+
+Для N с `bitceil(N) > 1024` поиск не запускается (бюджет 0): используется swissMix как fallback, т.е. таблица остаётся корректной, но без подбора множителя.
+
+`find` зависит от `if constexpr (isPerfect)`: в perfect-режиме один слот и одно сравнение ключа; в остальных случаях линейное пробирование до `nullptr`. Ограничения длины пробирования нет: при `4B > N` всегда есть пустой слот.
 
 ## CMake
 
@@ -57,9 +71,9 @@ target_link_libraries(app PRIVATE cpp_utils::staticHash)
 cmake -S . -B build-max64 -G Ninja -DBUILD_TESTING=OFF -DCPP_UTILS_STATIC_HASH_MAX_KEYS=64
 ```
 
-Для Clang цель добавляет `-fconstexpr-steps=8000000`: штатного лимита 1M не хватает на seed-поиск PHF. GCC-сборка должна использовать достаточный `-fconstexpr-ops-limit` (стандартный лимит рассчитан с запасом); при подключении заголовка без CMake-цели задай `YAUTILS_STATIC_HASH_MAX_KEYS` и лимит constexpr самостоятельно.
+Специальные флаги для seed-поиска не нужны: раскладка должна укладываться в дефолтный лимит Clang 1 048 576 constexpr-шагов. GCC-сборка локально не проверялась; при подключении заголовка без CMake-цели задай `YAUTILS_STATIC_HASH_MAX_KEYS` самостоятельно.
 
-Заголовок использует значение `YAUTILS_STATIC_HASH_MAX_KEYS` для объявления `maxKeys` и затем делает `#undef` (как reflect): после включения ориентируйся на `yautils::staticHash::maxKeys`. Для больших пользовательских лимитов может потребоваться увеличить `-fconstexpr-steps` (и аналогичный лимит GCC) сверх значения для default 1024.
+Заголовок использует значение `YAUTILS_STATIC_HASH_MAX_KEYS` для объявления `maxKeys` и затем делает `#undef` (как reflect): после включения ориентируйся на `yautils::staticHash::maxKeys`. Для значений больше 1024 seed-поиск отключается, чтобы не выходить за дефолтный constexpr-лимит.
 
 Тесты: `libs/staticHash/tests/staticHashTests.cpp` (compile-time и runtime lookup, PHF-успех, принудительный pointer-Swiss fallback, N=65/1024, разные ширины ключей, ключ `0` для singleton/PHF/Swiss, non-copyable/non-movable asserts) и `tests/compileFail/` (дубликаты, включая дубликат `0`, неподдерживаемые типы, превышение лимита). Отдельный ctest `cpp_utils_staticHash_customLimit64` проверяет header с `YAUTILS_STATIC_HASH_MAX_KEYS=64`: принимает 64 записи и ожидает `static_assert` на 65. Запуск: `ctest --test-dir build --output-on-failure`. Штатный набор рассчитан на `maxKeys=1024`; для другой CMake-сборки нужна отдельная build-директория с `BUILD_TESTING=OFF` или свой smoke.
 
@@ -68,5 +82,5 @@ cmake -S . -B build-max64 -G Ninja -DBUILD_TESTING=OFF -DCPP_UTILS_STATIC_HASH_M
 - Только целочисленные беззнаковые ключи; строк, enum, составных ключей и пользовательских hash/equality нет.
 - Только неизменяемая key → value map; `Set`, insert/erase, итераторы и runtime-изменяемость не входят в v1.
 - Гарантии O(1) в худшем случае нет: PHF — вероятностный и ограничен бюджетом; uncapped Swiss корректен всегда, но на состязательных ключах может иметь длинные цепочки.
-- Ёмкость `4B` при N не степени двойки даёт 4–8×N слотов. Pointer-слот `{key, pointer}` занимает 16 байт при 8-байтовых key/value; PHF N=64 — 4160 байт, pointer-Swiss N=64 — 4096 байт, pointer-Swiss N=1024 — 65 536 байт. `control`-массива нет ни для одного размера.
+- Ёмкость `4B` при N не степени двойки даёт 4–8×N слотов. Pointer-слот `{key, pointer}` занимает 16 байт при 8-байтовых key/value; N=64 — 4096 байт, N=1024 — 65 536 байт. `control`-массива нет ни для одного размера.
 - `makeMap` — только `consteval`: набор ключей и значений должен быть известен на этапе компиляции.

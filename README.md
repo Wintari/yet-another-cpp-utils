@@ -12,7 +12,7 @@
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
 - [`libs/reflect`](libs/reflect/README.md) — `fieldsCount`, `fields`, `FieldsTuple`, `FieldType`, `getField` и `forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
-- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая `yautils::staticHash` map для беззнаковых целочисленных ключей: PHF fast path и uncapped SoA Swiss fallback.
+- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая `yautils::staticHash` map для беззнаковых целочисленных ключей: pointer-слоты, perfect-hash fast path и uncapped Swiss linear probing.
 
 ## Процесс
 
@@ -63,7 +63,7 @@ CI также запускает job `lint` (Ubuntu 24.04) с зафиксиро
 
 Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32` (для нестандартного значения — отдельная build-директория с `BUILD_TESTING=OFF`; тесты рассчитаны на 64). Значение доступно как `yautils::reflect::maxFields`; generated header лежит в build и ставится вместе с библиотекой.
 
-Максимум ключей `staticHash` по умолчанию — 1024; его можно переопределить: `-DCPP_UTILS_STATIC_HASH_MAX_KEYS=64` (тоже отдельная build-директория с `BUILD_TESTING=OFF`; тесты рассчитаны на 1024). Значение доступно как `yautils::staticHash::maxKeys`; цель добавляет compile definition и для Clang `-fconstexpr-steps=8000000`.
+Максимум ключей `staticHash` по умолчанию — 1024; его можно переопределить: `-DCPP_UTILS_STATIC_HASH_MAX_KEYS=64` (тоже отдельная build-директория с `BUILD_TESTING=OFF`; тесты рассчитаны на 1024). Значение доступно как `yautils::staticHash::maxKeys`; цель добавляет compile definition и рассчитана на дефолтный constexpr-лимит компилятора.
 
 ## Ссылки
 

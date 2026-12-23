@@ -7,6 +7,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -63,135 +64,107 @@ inline constexpr bool isEntryArray = false;
 template <class KeyT, class ValueT, std::size_t Size>
 inline constexpr bool isEntryArray<std::array<std::pair<KeyT, ValueT>, Size>> = true;
 
-template <auto Entries>
+template <auto entries>  // NOLINT(readability-identifier-naming)
 consteval bool hasDuplicateKeys() noexcept
 {
-    for (std::size_t i = 0; i < Entries.size(); ++i)
+    if constexpr (entries.size() < 2)
     {
-        for (std::size_t j = 0; j < i; ++j)
+        return false;
+    }
+    else
+    {
+        auto sorted = entries;
+        std::sort(sorted.begin(), sorted.end(), [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+        for (std::size_t i = 1; i < sorted.size(); ++i)
         {
-            if (Entries.data()[i].first == Entries.data()[j].first)
+            if (sorted.data()[i].first == sorted.data()[i - 1].first)
             {
                 return true;
             }
         }
-    }
-    return false;
-}
-
-template <std::size_t Slots>
-consteval unsigned shiftFor() noexcept
-{
-    static_assert(Slots >= 2 and std::has_single_bit(Slots));
-    return static_cast<unsigned>(64 - std::countr_zero(static_cast<std::uint64_t>(Slots)));
-}
-
-struct SeedResult
-{
-    bool          found {};
-    std::uint64_t multiplier {};
-};
-
-template <auto Entries, std::size_t Slots>
-consteval SeedResult findSeed(std::uint32_t maxAttempts) noexcept
-{
-    for (std::uint32_t attempt = 1; attempt <= maxAttempts; ++attempt)
-    {
-        const auto multiplier = splitMix64((static_cast<std::uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL) + 77U) | 1U;
-        std::array<std::uint8_t, Slots> used {};
-        bool                            okay = true;
-        for (const auto& entry : Entries)
-        {
-            const auto index =
-                static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * multiplier) >> shiftFor<Slots>());
-            if (used.data()[index] != 0)
-            {
-                okay = false;
-                break;
-            }
-            used.data()[index] = 1;
-        }
-        if (okay)
-        {
-            return SeedResult {.found = true, .multiplier = multiplier};
-        }
-    }
-    return {};
-}
-
-enum class PlanKind : unsigned char
-{
-    Perfect,
-    Swiss,
-};
-
-struct BuildPlan
-{
-    PlanKind      kind {};
-    std::size_t   slots {};
-    std::uint64_t multiplier {};
-};
-
-consteval std::uint32_t attemptBudget(std::size_t size, std::size_t tier) noexcept
-{
-    if (tier == 0)
-    {
-        return 256;
-    }
-    if (tier == 1)
-    {
-        return 1024;
-    }
-    if (size <= 8)
-    {
-        return 2816;
-    }
-    if (size <= 16)
-    {
-        return 3072;
-    }
-    return 4096;
-}
-
-template <auto Entries, std::size_t Tier>
-consteval BuildPlan planFromTier() noexcept
-{
-    constexpr auto base   = std::bit_ceil(Entries.size());
-    constexpr auto slots  = base << Tier;
-    constexpr auto budget = attemptBudget(Entries.size(), Tier);
-    constexpr auto seed   = findSeed<Entries, slots>(budget);
-    if constexpr (seed.found)
-    {
-        return BuildPlan {.kind = PlanKind::Perfect, .slots = slots, .multiplier = seed.multiplier};
-    }
-    else if constexpr (Tier < 2)
-    {
-        return planFromTier<Entries, Tier + 1>();
-    }
-    else
-    {
-        return BuildPlan {.kind = PlanKind::Swiss, .slots = base << 2U, .multiplier = 0};
+        return false;
     }
 }
 
-template <auto Entries>
-consteval BuildPlan buildPlan() noexcept
+template <std::size_t slotsCount>  // NOLINT(readability-identifier-naming)
+consteval unsigned hashShiftFor() noexcept
 {
-    if constexpr (Entries.size() <= 8)
-    {
-        return planFromTier<Entries, 0>();
-    }
-    else if constexpr (Entries.size() <= 16)
-    {
-        return planFromTier<Entries, 1>();
-    }
-    else
-    {
-        return planFromTier<Entries, 2>();
-    }
+    static_assert(slotsCount >= 2 and std::has_single_bit(slotsCount));
+    return static_cast<unsigned>(64 - std::countr_zero(static_cast<std::uint64_t>(slotsCount)));
 }
 
 constexpr std::uint64_t swissMix = 0x9e3779b97f4a7c15ULL;
+
+struct BuildPlan
+{
+    bool          isPerfect {};
+    std::size_t   slotsCount {};
+    std::uint64_t hashMultiplier {};
+};
+
+// Calibrated to Clang's default 1048576 constexpr steps for 4 * bit_ceil(N) slots.
+consteval std::uint32_t attemptBudget(std::size_t entrysCount) noexcept
+{
+    const auto base = std::bit_ceil(entrysCount);
+    if (base <= 1)
+    {
+        return 0;
+    }
+    if (base == 2)
+    {
+        return 16384;
+    }
+    if (base == 4)
+    {
+        return 8192;
+    }
+    if (base <= 1024)
+    {
+        return static_cast<std::uint32_t>(65536 / base);
+    }
+    return 0;
+}
+
+template <auto entries>  // NOLINT(readability-identifier-naming)
+consteval BuildPlan buildPlan() noexcept
+{
+    constexpr auto entrysCount = entries.size();
+    constexpr auto slotsCount  = 4 * std::bit_ceil(entrysCount);
+    constexpr auto budget      = attemptBudget(entrysCount);
+    constexpr auto hashShift   = hashShiftFor<slotsCount>();
+
+    std::size_t   bestProbes     = std::numeric_limits<std::size_t>::max();
+    std::uint64_t bestMultiplier = swissMix;
+
+    for (std::uint32_t attempt = 1; attempt <= budget; ++attempt)
+    {
+        const auto multiplier = splitMix64((static_cast<std::uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL) + 77U) | 1U;
+        std::array<std::uint8_t, slotsCount> used {};
+        std::size_t                          totalProbes = 0;
+        for (const auto& entry : entries)
+        {
+            auto index = static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * multiplier) >> hashShift);
+            std::size_t probes = 1;
+            while (used.data()[index] != 0)
+            {
+                index = (index + 1) & (slotsCount - 1);
+                ++probes;
+            }
+            used.data()[index]  = 1;
+            totalProbes        += probes;
+        }
+        if (totalProbes == entrysCount)
+        {
+            return BuildPlan {.isPerfect = true, .slotsCount = slotsCount, .hashMultiplier = multiplier};
+        }
+        if (totalProbes < bestProbes)
+        {
+            bestProbes     = totalProbes;
+            bestMultiplier = multiplier;
+        }
+    }
+    return BuildPlan {.isPerfect = false, .slotsCount = slotsCount, .hashMultiplier = bestMultiplier};
+}
 
 struct NonCopyableTable
 {
@@ -213,8 +186,9 @@ struct EmptyMap : NonCopyableTable
 };
 
 template <class KeyT, class ValueT>
-struct SingletonMap : NonCopyableTable
+class SingletonMap : public NonCopyableTable
 {
+public:
     constexpr SingletonMap(KeyT selectedKey, const ValueT* selectedValue) noexcept
         : key(selectedKey)
         , value(selectedValue)
@@ -228,29 +202,42 @@ private:
     const ValueT* value {};
 };
 
-template <class KeyT, class ValueT, std::size_t Size, std::size_t Slots>
-struct PerfectMap : NonCopyableTable
+template <class KeyT,
+          class ValueT,
+          std::size_t   entrysCount,     // NOLINT(readability-identifier-naming)
+          std::size_t   slotsCount,      // NOLINT(readability-identifier-naming)
+          std::uint64_t hashMultiplier,  // NOLINT(readability-identifier-naming)
+          bool          isPerfect>       // NOLINT(readability-identifier-naming)
+class PointerSwissMap : public NonCopyableTable
 {
+    static_assert(slotsCount > entrysCount);
+    static_assert(std::has_single_bit(slotsCount));
+    static_assert(slotsCount == 4 * std::bit_ceil(entrysCount));
+
     struct Slot
     {
         KeyT          key {};
         const ValueT* value {};
     };
 
-private:
-    alignas(64) std::array<Slot, Slots> slots {};
-    std::uint64_t multiplier {};
+    static constexpr unsigned hashShift = hashShiftFor<slotsCount>();
+    alignas(64) std::array<Slot, slotsCount> slots {};
 
 public:
-    constexpr PerfectMap(const std::array<std::pair<KeyT, ValueT>, Size>& entries,
-                         std::uint64_t                                    selectedMultiplier) noexcept
-        : multiplier(selectedMultiplier)
+    explicit constexpr PointerSwissMap(const std::array<std::pair<KeyT, ValueT>, entrysCount>& entries) noexcept
     {
         auto* data = slots.data();
         for (const auto& entry : entries)
         {
-            const auto index =
-                static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * multiplier) >> shiftFor<Slots>());
+            auto index =
+                static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * hashMultiplier) >> hashShift);
+            if constexpr (not isPerfect)
+            {
+                while (data[index].value != nullptr)
+                {
+                    index = (index + 1) & (slotsCount - 1);
+                }
+            }
             data[index].key   = entry.first;
             data[index].value = &entry.second;
         }
@@ -258,78 +245,40 @@ public:
 
     [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
     {
-        const auto index =
-            static_cast<std::size_t>((static_cast<std::uint64_t>(key) * multiplier) >> shiftFor<Slots>());
-        const auto& slot = slots.data()[index];
-        return slot.key == key ? slot.value : nullptr;
-    }
-};
-
-template <class KeyT, class ValueT, std::size_t Size, std::size_t Slots>
-struct PointerSwissMap : NonCopyableTable
-{
-    static_assert(Slots > Size);
-    static_assert(std::has_single_bit(Slots));
-
-    struct Slot
-    {
-        KeyT          key {};
-        const ValueT* value {};
-    };
-
-private:
-    alignas(64) std::array<Slot, Slots> slots {};
-
-public:
-    explicit constexpr PointerSwissMap(const std::array<std::pair<KeyT, ValueT>, Size>& entries) noexcept
-    {
-        auto* data = slots.data();
-        for (const auto& entry : entries)
-        {
-            auto index =
-                static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * swissMix) >> shiftFor<Slots>());
-            for (;;)
-            {
-                if (data[index].value == nullptr)
-                {
-                    data[index].key   = entry.first;
-                    data[index].value = &entry.second;
-                    break;
-                }
-                index = (index + 1) & (Slots - 1);
-            }
-        }
-    }
-
-    [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
-    {
-        auto index = static_cast<std::size_t>((static_cast<std::uint64_t>(key) * swissMix) >> shiftFor<Slots>());
-        for (;;)
+        auto index = static_cast<std::size_t>((static_cast<std::uint64_t>(key) * hashMultiplier) >> hashShift);
+        if constexpr (isPerfect)
         {
             const auto& slot = slots.data()[index];
-            if (slot.value == nullptr)
+            return slot.key == key ? slot.value : nullptr;
+        }
+        else
+        {
+            for (;;)
             {
-                return nullptr;
+                const auto& slot = slots.data()[index];
+                if (slot.value == nullptr)
+                {
+                    return nullptr;
+                }
+                if (slot.key == key)
+                {
+                    return slot.value;
+                }
+                index = (index + 1) & (slotsCount - 1);
             }
-            if (slot.key == key)
-            {
-                return slot.value;
-            }
-            index = (index + 1) & (Slots - 1);
         }
     }
 };
-
 }  // namespace detail
 
-template <auto Entries>
+template <auto entries>  // NOLINT(readability-identifier-naming)
 [[nodiscard]] consteval auto makeMap() noexcept
 {
-    using EntriesT = std::remove_cvref_t<decltype(Entries)>;
+    using EntriesT = std::remove_cvref_t<decltype(entries)>;
     if constexpr (not detail::isEntryArray<EntriesT>)
     {
         static_assert(detail::isEntryArray<EntriesT>,
-                      "yautils::staticHash::makeMap<Entries> requires std::array<std::pair<KeyT, ValueT>, N>");
+                      "yautils::staticHash::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
         return detail::EmptyMap<unsigned int, unsigned int> {};
     }
     else
@@ -351,7 +300,7 @@ template <auto Entries>
             static_assert(
                 detail::valueOperationsAreConstexpr(ValueT {}, ValueT {}),
                 "yautils::staticHash values must support constexpr default construction, copying and copy assignment");
-            constexpr bool keysAreDistinct = not detail::hasDuplicateKeys<Entries>();
+            constexpr bool keysAreDistinct = not detail::hasDuplicateKeys<entries>();
             static_assert(keysAreDistinct, "yautils::staticHash keys must be distinct");
 
             if constexpr (keysAreDistinct)
@@ -362,24 +311,15 @@ template <auto Entries>
                 }
                 else if constexpr (size == 1)
                 {
-                    return detail::SingletonMap<KeyT, ValueT> {Entries.front().first, &Entries.front().second};
-                }
-                else if constexpr (size > 64)
-                {
-                    constexpr auto slots = 4 * std::bit_ceil(size);
-                    return detail::PointerSwissMap<KeyT, ValueT, size, slots> {Entries};
+                    return detail::SingletonMap<KeyT, ValueT> {entries.front().first, &entries.front().second};
                 }
                 else
                 {
-                    constexpr auto plan = detail::buildPlan<Entries>();
-                    if constexpr (plan.kind == detail::PlanKind::Perfect)
-                    {
-                        return detail::PerfectMap<KeyT, ValueT, size, plan.slots> {Entries, plan.multiplier};
-                    }
-                    else
-                    {
-                        return detail::PointerSwissMap<KeyT, ValueT, size, plan.slots> {Entries};
-                    }
+                    constexpr auto plan = detail::buildPlan<entries>();
+                    return detail::
+                        PointerSwissMap<KeyT, ValueT, size, plan.slotsCount, plan.hashMultiplier, plan.isPerfect> {
+                            entries,
+                        };
                 }
             }
             else

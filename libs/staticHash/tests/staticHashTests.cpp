@@ -103,12 +103,20 @@ consteval auto makeLongChainEntries() noexcept
 
 consteval auto makeZeroSwissEntries() noexcept
 {
-    std::array<std::pair<std::uint64_t, std::uint64_t>, 65> entries {};
-    std::uint64_t                                           key = 0;
+    auto entries    = makeRandomEntries<64>(1000);
+    entries.front() = {0U, 1U};
+    return entries;
+}
+
+template <std::size_t Size>
+constexpr auto makeSequentialEntries() noexcept
+{
+    std::array<std::pair<std::uint64_t, std::uint64_t>, Size> entries {};
+    std::uint64_t                                             value = 0;
     for (auto& entry : entries)
     {
-        entry = {key, (key * 3U) + 1U};
-        ++key;
+        entry = {value + 1U, value * 10U};
+        ++value;
     }
     return entries;
 }
@@ -124,8 +132,8 @@ inline constexpr std::array emptySlotZeroEntries {
     std::pair {4U, 40U},
 };
 inline constexpr auto emptySlotZeroMap = staticHash::makeMap<emptySlotZeroEntries>();
-static_assert(staticHash::detail::buildPlan<emptySlotZeroEntries>().kind == staticHash::detail::PlanKind::Perfect);
-static_assert(staticHash::detail::buildPlan<emptySlotZeroEntries>().slots == 4U);
+static_assert(staticHash::detail::buildPlan<emptySlotZeroEntries>().isPerfect);
+static_assert(staticHash::detail::buildPlan<emptySlotZeroEntries>().slotsCount == 16U);
 static_assert(emptySlotZeroMap.find(0U) == nullptr);
 static_assert(emptySlotZeroMap.find(4U) != nullptr and *emptySlotZeroMap.find(4U) == 40U);
 
@@ -159,8 +167,8 @@ inline constexpr std::array zeroPhfEntries {
     std::pair {2U, 22U },
 };
 inline constexpr auto zeroPhfMap = staticHash::makeMap<zeroPhfEntries>();
-static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().kind == staticHash::detail::PlanKind::Perfect);
-static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().slots == 4U);
+static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().isPerfect);
+static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().slotsCount == 16U);
 static_assert(zeroPhfMap.find(0U) != nullptr and *zeroPhfMap.find(0U) == 100U);
 static_assert(zeroPhfMap.find(3U) == nullptr);
 
@@ -197,32 +205,30 @@ static_assert(payloadMap.find(2) == nullptr);
 
 static_assert(staticHash::maxKeys == 1024);
 
-inline constexpr auto nextTierEntries = makeRandomEntries<8>(2);
-inline constexpr auto nextTierMap     = staticHash::makeMap<nextTierEntries>();
-static_assert(containsEveryEntry(nextTierEntries, nextTierMap));
-static_assert(nextTierMap.find(firstAbsentKey(nextTierEntries)) == nullptr);
-static_assert(staticHash::detail::buildPlan<nextTierEntries>().kind == staticHash::detail::PlanKind::Perfect);
-static_assert(staticHash::detail::buildPlan<nextTierEntries>().slots == 16U);
+inline constexpr auto phf8Entries = makeRandomEntries<8>(2);
+inline constexpr auto phf8Map     = staticHash::makeMap<phf8Entries>();
+static_assert(containsEveryEntry(phf8Entries, phf8Map));
+static_assert(phf8Map.find(firstAbsentKey(phf8Entries)) == nullptr);
+static_assert(staticHash::detail::buildPlan<phf8Entries>().isPerfect);
+static_assert(staticHash::detail::buildPlan<phf8Entries>().slotsCount == 32U);
 
-inline constexpr auto phfEntries = makeRandomEntries<64>(0);
+inline constexpr auto phfEntries = makeSequentialEntries<64>();
 inline constexpr auto phfMap     = staticHash::makeMap<phfEntries>();
 static_assert(containsEveryEntry(phfEntries, phfMap));
 static_assert(noexcept(staticHash::makeMap<phfEntries>()));
 static_assert(phfMap.find(firstAbsentKey(phfEntries)) == nullptr);
 static_assert(noexcept(phfMap.find(0U)));
 static_assert(phfMap.find(0U) == nullptr);
-static_assert(staticHash::detail::buildPlan<phfEntries>().kind == staticHash::detail::PlanKind::Perfect);
+static_assert(staticHash::detail::buildPlan<phfEntries>().isPerfect);
 
 inline constexpr auto fallbackEntries = makeRandomEntries<64>(1000);
 inline constexpr auto fallbackMap     = staticHash::makeMap<fallbackEntries>();
 static_assert(containsEveryEntry(fallbackEntries, fallbackMap));
 static_assert(fallbackMap.find(firstAbsentKey(fallbackEntries)) == nullptr);
-static_assert(staticHash::detail::buildPlan<fallbackEntries>().kind == staticHash::detail::PlanKind::Swiss);
+static_assert(not staticHash::detail::buildPlan<fallbackEntries>().isPerfect);
 
 inline constexpr auto entries65 = makeRandomEntries<65>(0);
 inline constexpr auto map65     = staticHash::makeMap<entries65>();
-static_assert(std::is_same_v<std::remove_cvref_t<decltype(map65)>,
-                             staticHash::detail::PointerSwissMap<std::uint64_t, std::uint64_t, 65, 512>>);
 static_assert(containsEveryEntry(entries65, map65));
 static_assert(map65.find(firstAbsentKey(entries65)) == nullptr);
 static_assert(map65.find(0U) == nullptr);
@@ -230,16 +236,17 @@ static_assert(map65.find(0U) == nullptr);
 inline constexpr auto zeroSwissEntries = makeZeroSwissEntries();
 inline constexpr auto zeroSwissMap     = staticHash::makeMap<zeroSwissEntries>();
 static_assert(zeroSwissMap.find(0U) != nullptr and *zeroSwissMap.find(0U) == 1U);
-static_assert(zeroSwissMap.find(65U) == nullptr);
+static_assert(zeroSwissMap.find(firstAbsentKey(zeroSwissEntries)) == nullptr);
+static_assert(not staticHash::detail::buildPlan<zeroSwissEntries>().isPerfect);
 
 inline constexpr auto entries1024 = makeRandomEntries<1024>(0);
 inline constexpr auto map1024     = staticHash::makeMap<entries1024>();
-static_assert(std::is_same_v<std::remove_cvref_t<decltype(map1024)>,
-                             staticHash::detail::PointerSwissMap<std::uint64_t, std::uint64_t, 1024, 4096>>);
 static_assert(containsEveryEntry(entries1024, map1024));
 static_assert(map1024.find(firstAbsentKey(entries1024)) == nullptr);
 inline constexpr auto longChainEntries = makeLongChainEntries();
-inline constexpr auto longChainMap     = staticHash::makeMap<longChainEntries>();
+inline constexpr auto longChainMap =
+    staticHash::detail::PointerSwissMap<std::uint64_t, std::uint64_t, 65, 512, staticHash::detail::swissMix, false> {
+        longChainEntries};
 static_assert(longChainEntries.front().first == 233U and longChainEntries.back().first == 32838U);
 static_assert(containsEveryEntry(longChainEntries, longChainMap));
 static_assert(longChainMap.find(firstAbsentKey(longChainEntries)) == nullptr);
@@ -266,7 +273,7 @@ void testRuntime()
     check(zeroPhfMap.find(0U) != nullptr and *zeroPhfMap.find(0U) == 100U, "the PHF table supports key 0");
     check(zeroSwissMap.find(0U) != nullptr and *zeroSwissMap.find(0U) == 1U, "the Swiss table supports key 0");
     check(phfMap.find(phfEntries.front().first) != nullptr, "the PHF path returns a stored value");
-    check(nextTierMap.find(nextTierEntries.front().first) != nullptr, "PHF succeeds after an exhausted capacity tier");
+    check(phf8Map.find(phf8Entries.front().first) != nullptr, "PHF succeeds with a valid capacity");
     check(phfMap.find(firstAbsentKey(phfEntries)) == nullptr, "the PHF path rejects an absent key");
     check(fallbackMap.find(fallbackEntries.front().first) != nullptr, "the Swiss path returns a stored value");
     check(map1024.find(entries1024.back().first) != nullptr, "the 1024-key Swiss table returns a stored value");
