@@ -5,4 +5,4 @@
 - [x] 1.3 Remove -fconstexpr-steps; optimize duplicate-key check; update tests/fixtures.
 - [x] 1.4 Update READMEs.
 - [x] 1.5 Run full verification.
-- [ ] 2.1 Commit/push to PR #3, wait for CI, archive this change.
+- [x] 2.1 Commit/push to PR #3, wait for CI, archive this change.
