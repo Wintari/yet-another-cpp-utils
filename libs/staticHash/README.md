@@ -35,7 +35,7 @@ static_assert(table.find(5U) == nullptr);
 
 ## Как строится таблица
 
-Для всех N ≥ 2 ёмкость фиксирована: `B = std::bit_ceil(N)`, `slotsCount = 4B`; `hashShift = 64 − log2(slotsCount)`. Индекс — старшие биты `key * hashMultiplier`, без modulo и деления. Для N=0 и N=1 остаются EmptyMap и SingletonMap.
+Для всех N ≥ 2 ёмкость фиксирована: `B = std::bit_ceil(N)`, `slotsCount = 4B` (вычисляется в классе из `entrysCount`, не передаётся template-параметром); `hashShift = 64 − log2(slotsCount)`. Индекс — старшие биты `key * hashMultiplier`, без modulo и деления. Для N=0 и N=1 остаются EmptyMap и SingletonMap.
 
 Есть один тип таблицы — PointerSwissMap с приватными слотами `{KeyT key; const ValueT* value}`. Указатель ведёт на элемент `Entries`; пустой слот — `nullptr`; отдельного bool/control нет. Таблица non-copyable/non-movable.
 

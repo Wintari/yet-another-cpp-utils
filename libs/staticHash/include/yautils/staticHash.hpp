@@ -98,7 +98,6 @@ constexpr std::uint64_t swissMix = 0x9e3779b97f4a7c15ULL;
 struct BuildPlan
 {
     bool          isPerfect {};
-    std::size_t   slotsCount {};
     std::uint64_t hashMultiplier {};
 };
 
@@ -155,7 +154,7 @@ consteval BuildPlan buildPlan() noexcept
         }
         if (totalProbes == entrysCount)
         {
-            return BuildPlan {.isPerfect = true, .slotsCount = slotsCount, .hashMultiplier = multiplier};
+            return BuildPlan {.isPerfect = true, .hashMultiplier = multiplier};
         }
         if (totalProbes < bestProbes)
         {
@@ -163,7 +162,7 @@ consteval BuildPlan buildPlan() noexcept
             bestMultiplier = multiplier;
         }
     }
-    return BuildPlan {.isPerfect = false, .slotsCount = slotsCount, .hashMultiplier = bestMultiplier};
+    return BuildPlan {.isPerfect = false, .hashMultiplier = bestMultiplier};
 }
 
 struct NonCopyableTable
@@ -205,14 +204,13 @@ private:
 template <class KeyT,
           class ValueT,
           std::size_t   entrysCount,     // NOLINT(readability-identifier-naming)
-          std::size_t   slotsCount,      // NOLINT(readability-identifier-naming)
           std::uint64_t hashMultiplier,  // NOLINT(readability-identifier-naming)
           bool          isPerfect>       // NOLINT(readability-identifier-naming)
 class PointerSwissMap : public NonCopyableTable
 {
+    static constexpr std::size_t slotsCount = 4 * std::bit_ceil(entrysCount);
     static_assert(slotsCount > entrysCount);
     static_assert(std::has_single_bit(slotsCount));
-    static_assert(slotsCount == 4 * std::bit_ceil(entrysCount));
 
     struct Slot
     {
@@ -316,10 +314,9 @@ template <auto entries>  // NOLINT(readability-identifier-naming)
                 else
                 {
                     constexpr auto plan = detail::buildPlan<entries>();
-                    return detail::
-                        PointerSwissMap<KeyT, ValueT, size, plan.slotsCount, plan.hashMultiplier, plan.isPerfect> {
-                            entries,
-                        };
+                    return detail::PointerSwissMap<KeyT, ValueT, size, plan.hashMultiplier, plan.isPerfect> {
+                        entries,
+                    };
                 }
             }
             else

@@ -133,7 +133,6 @@ inline constexpr std::array emptySlotZeroEntries {
 };
 inline constexpr auto emptySlotZeroMap = staticHash::makeMap<emptySlotZeroEntries>();
 static_assert(staticHash::detail::buildPlan<emptySlotZeroEntries>().isPerfect);
-static_assert(staticHash::detail::buildPlan<emptySlotZeroEntries>().slotsCount == 16U);
 static_assert(emptySlotZeroMap.find(0U) == nullptr);
 static_assert(emptySlotZeroMap.find(4U) != nullptr and *emptySlotZeroMap.find(4U) == 40U);
 
@@ -168,7 +167,6 @@ inline constexpr std::array zeroPhfEntries {
 };
 inline constexpr auto zeroPhfMap = staticHash::makeMap<zeroPhfEntries>();
 static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().isPerfect);
-static_assert(staticHash::detail::buildPlan<zeroPhfEntries>().slotsCount == 16U);
 static_assert(zeroPhfMap.find(0U) != nullptr and *zeroPhfMap.find(0U) == 100U);
 static_assert(zeroPhfMap.find(3U) == nullptr);
 
@@ -210,7 +208,6 @@ inline constexpr auto phf8Map     = staticHash::makeMap<phf8Entries>();
 static_assert(containsEveryEntry(phf8Entries, phf8Map));
 static_assert(phf8Map.find(firstAbsentKey(phf8Entries)) == nullptr);
 static_assert(staticHash::detail::buildPlan<phf8Entries>().isPerfect);
-static_assert(staticHash::detail::buildPlan<phf8Entries>().slotsCount == 32U);
 
 inline constexpr auto phfEntries = makeSequentialEntries<64>();
 inline constexpr auto phfMap     = staticHash::makeMap<phfEntries>();
@@ -245,7 +242,7 @@ static_assert(containsEveryEntry(entries1024, map1024));
 static_assert(map1024.find(firstAbsentKey(entries1024)) == nullptr);
 inline constexpr auto longChainEntries = makeLongChainEntries();
 inline constexpr auto longChainMap =
-    staticHash::detail::PointerSwissMap<std::uint64_t, std::uint64_t, 65, 512, staticHash::detail::swissMix, false> {
+    staticHash::detail::PointerSwissMap<std::uint64_t, std::uint64_t, 65, staticHash::detail::swissMix, false> {
         longChainEntries};
 static_assert(longChainEntries.front().first == 233U and longChainEntries.back().first == 32838U);
 static_assert(containsEveryEntry(longChainEntries, longChainMap));
