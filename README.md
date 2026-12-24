@@ -35,6 +35,8 @@ libs/README.md                  # как добавить под-библиот�
 openspec/config.yaml            # указатель на store yet-another-cpp-utils в ../spec
 ```
 
+В code-репозитории нет спек и changes: каталог `openspec/` содержит только `config.yaml` со ссылкой на store. Указатель нужен, чтобы OpenSpec из code-репозитория не поднялся к корневому `openspec/` хаба.
+
 ## Как добавить библиотеку
 
 1. Добавь строку `cpp_utils_declare_library(<name> [REQUIRES ...])` прямо в корневой `CMakeLists.txt` (после `include(.../cmake/cppUtils.cmake)`). Это создаёт option `CPP_UTILS_WITH_<NAME>` (по умолчанию ON).
