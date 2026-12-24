@@ -60,23 +60,16 @@ struct EntryArrayTraits<std::array<std::pair<KeyT, ValueT>, entriesCount>>
 template <auto entries>
 consteval bool hasDuplicateKeys() noexcept
 {
-    if constexpr (entries.size() < 2)
+    auto sorted = entries;
+    std::sort(sorted.begin(), sorted.end(), [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+    for (std::size_t i = 1; i < sorted.size(); ++i)
     {
-        return false;
-    }
-    else
-    {
-        auto sorted = entries;
-        std::sort(sorted.begin(), sorted.end(), [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
-        for (std::size_t i = 1; i < sorted.size(); ++i)
+        if (sorted.data()[i].first == sorted.data()[i - 1].first)
         {
-            if (sorted.data()[i].first == sorted.data()[i - 1].first)
-            {
-                return true;
-            }
+            return true;
         }
-        return false;
     }
+    return false;
 }
 
 template <auto entries>
@@ -179,6 +172,49 @@ consteval bool isPerfectLayout(std::uint64_t hashMultiplier) noexcept
     return true;
 }
 
+struct ProbeCandidate
+{
+    bool          complete {};
+    std::uint16_t maxProbe {};
+    std::size_t   totalProbes {};
+};
+
+template <class LayoutT, auto entries>
+consteval ProbeCandidate measureCandidate(std::uint64_t hashMultiplier,
+                                          std::uint16_t bestMaxProbe,
+                                          std::size_t   bestTotalProbes) noexcept
+{
+    std::array<std::uint8_t, LayoutT::slotsCount> used {};
+    ProbeCandidate                                candidate {.complete = true};
+    for (const auto& entry : entries)
+    {
+        auto          index  = LayoutT::home(entry.first, hashMultiplier);
+        std::uint16_t probes = 1;
+        while (used.data()[index] != 0)
+        {
+            index = LayoutT::next(index);
+            ++probes;
+            if (probes > bestMaxProbe)
+            {
+                return {.complete = false};
+            }
+        }
+        used.data()[index]     = 1;
+        candidate.totalProbes += probes;
+        // std::max would push the N=1024 search past Clang's default constexpr step limit.
+        // NOLINTNEXTLINE(readability-use-std-min-max)
+        if (probes > candidate.maxProbe)
+        {
+            candidate.maxProbe = probes;
+        }
+        if (candidate.maxProbe == bestMaxProbe and candidate.totalProbes >= bestTotalProbes)
+        {
+            return {.complete = false};
+        }
+    }
+    return candidate;
+}
+
 template <auto entries>
 consteval BuildPlan buildPlan() noexcept
 {
@@ -201,66 +237,30 @@ consteval BuildPlan buildPlan() noexcept
         const auto multiplier = splitMix64((static_cast<std::uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL) + 77U) | 1U;
         if (bestMaxProbe != 1)
         {
-            std::array<std::uint8_t, FourLayout::slotsCount> used {};
-            std::uint16_t                                    candidateMaxProbe    = 0;
-            std::size_t                                      candidateTotalProbes = 0;
-            bool                                             pruned               = false;
-            for (const auto& entry : entries)
-            {
-                auto          index  = FourLayout::home(entry.first, multiplier);
-                std::uint16_t probes = 1;
-                while (used.data()[index] != 0)
-                {
-                    index = FourLayout::next(index);
-                    ++probes;
-                    if (probes > bestMaxProbe)
-                    {
-                        pruned = true;
-                        break;
-                    }
-                }
-                if (pruned)
-                {
-                    break;
-                }
-                used.data()[index]    = 1;
-                candidateTotalProbes += probes;
-                // std::max would push the N=1024 search past Clang's default constexpr step limit.
-                // NOLINTNEXTLINE(readability-use-std-min-max)
-                if (probes > candidateMaxProbe)
-                {
-                    candidateMaxProbe = probes;
-                }
-                if (candidateMaxProbe == bestMaxProbe and candidateTotalProbes >= bestTotalProbes)
-                {
-                    pruned = true;
-                    break;
-                }
-            }
-            if (pruned)
+            const auto candidate = measureCandidate<FourLayout, entries>(multiplier, bestMaxProbe, bestTotalProbes);
+            if (not candidate.complete)
             {
                 continue;
             }
-            if (candidateMaxProbe < bestMaxProbe or candidateTotalProbes < bestTotalProbes)
+            if (candidate.maxProbe < bestMaxProbe or
+                (candidate.maxProbe == bestMaxProbe and candidate.totalProbes < bestTotalProbes))
             {
-                bestMaxProbe    = candidateMaxProbe;
+                bestMaxProbe    = candidate.maxProbe;
                 bestMultiplier  = multiplier;
                 bestSlotsCount  = FourLayout::slotsCount;
-                bestTotalProbes = candidateTotalProbes;
+                bestTotalProbes = candidate.totalProbes;
             }
         }
-        if (bestMaxProbe == 1)
+        if (bestMaxProbe != 1 or not isPerfectLayout<TwoLayout, entries>(multiplier))
         {
-            if (isPerfectLayout<TwoLayout, entries>(multiplier))
-            {
-                bestMultiplier = multiplier;
-                bestSlotsCount = TwoLayout::slotsCount;
-                if (isPerfectLayout<OneLayout, entries>(multiplier))
-                {
-                    bestSlotsCount = OneLayout::slotsCount;
-                    break;
-                }
-            }
+            continue;
+        }
+        bestMultiplier = multiplier;
+        bestSlotsCount = TwoLayout::slotsCount;
+        if (isPerfectLayout<OneLayout, entries>(multiplier))
+        {
+            bestSlotsCount = OneLayout::slotsCount;
+            break;
         }
     }
     return BuildPlan {.hashMultiplier = bestMultiplier, .slotsCount = bestSlotsCount, .maxProbe = bestMaxProbe};
@@ -329,12 +329,9 @@ public:
         for (const auto& entry : entries)
         {
             auto index = Layout::home(entry.first, plan.hashMultiplier);
-            if constexpr (plan.maxProbe != 1)
+            while (data[index].value != nullptr)
             {
-                while (data[index].value != nullptr)
-                {
-                    index = Layout::next(index);
-                }
+                index = Layout::next(index);
             }
             data[index].key   = entry.first;
             data[index].value = &entry.second;
