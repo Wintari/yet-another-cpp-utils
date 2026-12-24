@@ -2,4 +2,4 @@
 
 using Body = int[3];
 
-static_assert(yautils::reflect::fieldsCount<Body>() == 3);
+static_assert(yautils::fieldsCount<Body>() == 3);

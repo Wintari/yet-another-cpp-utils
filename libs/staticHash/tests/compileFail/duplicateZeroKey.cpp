@@ -8,4 +8,4 @@ inline constexpr std::array entries {
     std::pair {2U, 20U},
     std::pair {0U, 30U}
 };
-inline constexpr auto map = yautils::staticHash::makeMap<entries>();
+inline constexpr auto map = yautils::makeMap<entries>();

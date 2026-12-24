@@ -6,4 +6,4 @@ struct Body
     int second;
 };
 
-using Bad = yautils::reflect::FieldType<2, Body>;
+using Bad = yautils::FieldType<2, Body>;

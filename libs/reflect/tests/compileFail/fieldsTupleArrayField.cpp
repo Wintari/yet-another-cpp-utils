@@ -6,4 +6,4 @@ struct Body
     int value;
 };
 
-using Bad = yautils::reflect::FieldsTuple<Body>;
+using Bad = yautils::FieldsTuple<Body>;

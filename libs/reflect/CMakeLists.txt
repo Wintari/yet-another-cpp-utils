@@ -1,4 +1,4 @@
-set(CPP_UTILS_REFLECT_MAX_FIELDS 64 CACHE STRING "Maximum number of fields supported by yautils::reflect")
+set(CPP_UTILS_REFLECT_MAX_FIELDS 64 CACHE STRING "Maximum number of fields supported by reflect")
 if(NOT CPP_UTILS_REFLECT_MAX_FIELDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "cpp_utils: CPP_UTILS_REFLECT_MAX_FIELDS must be a positive integer")
 endif()
@@ -26,10 +26,6 @@ target_include_directories(cpp_utils_reflect INTERFACE
     $<BUILD_INTERFACE:${reflectGeneratedIncludeDir}>)
 target_compile_definitions(cpp_utils_reflect INTERFACE
     "YAUTILS_REFLECT_MAX_FIELDS=${CPP_UTILS_REFLECT_MAX_FIELDS}")
-
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-    target_compile_options(cpp_utils_reflect INTERFACE -fno-exceptions -fno-rtti)
-endif()
 
 if(BUILD_TESTING)
     cpp_utils_add_test(reflect tests/reflectTests.cpp)

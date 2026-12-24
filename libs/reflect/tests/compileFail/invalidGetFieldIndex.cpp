@@ -9,5 +9,5 @@ struct Body
 int main()
 {
     Body body {};
-    static_cast<void>(yautils::reflect::getField<2>(body));
+    static_cast<void>(yautils::getField<2>(body));
 }

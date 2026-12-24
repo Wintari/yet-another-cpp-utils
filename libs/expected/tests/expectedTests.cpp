@@ -142,6 +142,31 @@ static_assert(not AcceptsVoidOrElseReference<yautils::Expected<void, int>>);
 static_assert(not AcceptsVoidOrElseReferenceConst<yautils::Expected<void, int>>);
 static_assert(not AcceptsVoidOrElseReferenceRvalue<yautils::Expected<void, int>>);
 static_assert(not AcceptsVoidOrElseReferenceConstRvalue<yautils::Expected<void, int>>);
+
+using VoidIntExpected    = yautils::Expected<void, int>;
+using StringExpected     = yautils::Expected<std::string, int>;
+using VoidStringExpected = yautils::Expected<void, std::string>;
+
+template <class CandidateT>
+concept AcceptsVoidOrElseNonVoidResult =
+    requires(CandidateT&& value) {
+        std::forward<CandidateT>(value).orElse([](int) { return StringExpected(std::string("value")); });
+    };
+
+template <class CandidateT>
+concept AcceptsVoidOrElseVoidResult =
+    requires(CandidateT&& value) {
+        std::forward<CandidateT>(value).orElse([](int) { return VoidStringExpected(yautils::unexpect, "recovered"); });
+    };
+
+static_assert(not AcceptsVoidOrElseNonVoidResult<VoidIntExpected&>);
+static_assert(not AcceptsVoidOrElseNonVoidResult<const VoidIntExpected&>);
+static_assert(not AcceptsVoidOrElseNonVoidResult<VoidIntExpected>);
+static_assert(not AcceptsVoidOrElseNonVoidResult<const VoidIntExpected>);
+static_assert(AcceptsVoidOrElseVoidResult<VoidIntExpected&>);
+static_assert(AcceptsVoidOrElseVoidResult<const VoidIntExpected&>);
+static_assert(AcceptsVoidOrElseVoidResult<VoidIntExpected>);
+static_assert(AcceptsVoidOrElseVoidResult<const VoidIntExpected>);
 static_assert(not AcceptsPlainAndThen<yautils::Expected<int, std::string>>);
 static_assert(requires(yautils::Expected<int, std::string> x) {
                   x.andThen([](int v) { return yautils::Expected<int, std::string>(v); });
@@ -296,6 +321,32 @@ void testVoidSpecialization()
     check(changedOnSuccess.hasValue(), "void Expected orElse keeps success for a new error type");
 }
 
+void testVoidOrElseEmptySuccess()
+{
+    int                          calls = 0;
+    yautils::Expected<void, int> success;
+    auto                         kept = success.orElse(
+        [&](int)
+        {
+            ++calls;
+            return yautils::Expected<void, std::string>(yautils::unexpect, "recovered");
+        });
+    static_assert(std::same_as<decltype(kept), yautils::Expected<void, std::string>>);
+    check(calls == 0, "void Expected orElse does not call the callback on success");
+    check(kept.hasValue(), "void Expected orElse keeps an empty success");
+
+    yautils::Expected<void, int> failure(yautils::unexpect, 7);
+    auto                         recovered = failure.orElse(
+        [&](int error)
+        {
+            ++calls;
+            return yautils::Expected<void, std::string>(yautils::unexpect, "recovered:" + std::to_string(error));
+        });
+    check(calls == 1, "void Expected orElse calls the callback on error");
+    check(not recovered.hasValue() and recovered.error() == "recovered:7",
+          "void Expected orElse returns the callback result");
+}
+
 void testMap()
 {
     auto e      = yautils::Expected<int, std::string>(20);
@@ -404,6 +455,7 @@ int main()
     testUnexpected();
     testInPlace();
     testVoidSpecialization();
+    testVoidOrElseEmptySuccess();
     testMap();
     testMapError();
     testAndThen();

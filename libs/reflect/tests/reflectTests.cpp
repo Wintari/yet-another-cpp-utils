@@ -1,4 +1,4 @@
-﻿#include "yautils/reflect.hpp"
+#include "yautils/reflect.hpp"
 
 #include <array>
 #include <concepts>
@@ -10,8 +10,6 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
-
-namespace reflect = yautils::reflect;
 
 namespace
 {
@@ -137,6 +135,64 @@ struct MoveOnlyVisitor
     int state = 0;
 };
 
+struct StatefulIndexVisitor
+{
+    void operator()(auto index) noexcept
+    {
+        ++calls;
+        sum += static_cast<int>(decltype(index)::value);
+    }
+
+    int calls = 0;
+    int sum   = 0;
+};
+
+struct MoveOnlyIndexVisitor
+{
+    explicit MoveOnlyIndexVisitor(int& destinationInput) noexcept : destination(&destinationInput) {}
+
+    MoveOnlyIndexVisitor(const MoveOnlyIndexVisitor&)            = delete;
+    MoveOnlyIndexVisitor& operator=(const MoveOnlyIndexVisitor&) = delete;
+    MoveOnlyIndexVisitor(MoveOnlyIndexVisitor&&)                 = default;
+    MoveOnlyIndexVisitor& operator=(MoveOnlyIndexVisitor&&)      = default;
+    ~MoveOnlyIndexVisitor()                                      = default;
+
+    void operator()(auto index) noexcept { *destination += static_cast<int>(decltype(index)::value); }
+
+    int* destination;
+};
+
+struct CopyCountingIndexVisitor
+{
+    CopyCountingIndexVisitor() = default;
+    CopyCountingIndexVisitor(const CopyCountingIndexVisitor& other) noexcept : calls(other.calls) { ++copies; }
+    CopyCountingIndexVisitor(CopyCountingIndexVisitor&&)                 = delete;
+    CopyCountingIndexVisitor& operator=(const CopyCountingIndexVisitor&) = delete;
+    CopyCountingIndexVisitor& operator=(CopyCountingIndexVisitor&&)      = delete;
+    ~CopyCountingIndexVisitor()                                          = default;
+
+    void operator()(auto index) noexcept
+    {
+        static_cast<void>(index);
+        ++calls;
+    }
+
+    int               calls  = 0;
+    static inline int copies = 0;
+};
+
+struct NonCopyableIndexVisitor
+{
+    NonCopyableIndexVisitor()                                          = default;
+    NonCopyableIndexVisitor(const NonCopyableIndexVisitor&)            = delete;
+    NonCopyableIndexVisitor& operator=(const NonCopyableIndexVisitor&) = delete;
+    NonCopyableIndexVisitor(NonCopyableIndexVisitor&&)                 = delete;
+    NonCopyableIndexVisitor& operator=(NonCopyableIndexVisitor&&)      = delete;
+    ~NonCopyableIndexVisitor()                                         = default;
+
+    void operator()(auto) noexcept {}
+};
+
 struct Body64
 {
     int field0;
@@ -205,102 +261,97 @@ struct Body64
     int field63;
 };
 
-static_assert(reflect::maxFields == 64);  // the test suite assumes the default CPP_UTILS_REFLECT_MAX_FIELDS
-static_assert(reflect::fieldsCount<Empty>() == 0);
-static_assert(reflect::fieldsCount<Body>() == 2);
-static_assert(reflect::fieldsCount<Outer>() == 2);
-static_assert(reflect::fieldsCount<WrappedBody>() == 2);
-static_assert(reflect::fieldsCount<Body64>() == 64);
-static_assert(reflect::fieldsCount<OptionalBody>() == 2);
-static_assert(reflect::fieldsCount<MoveBody>() == 2);
-static_assert(reflect::fieldsCount<ConstFields>() == 2);
-static_assert(reflect::fieldsCount<VolatileFields>() == 2);
+static_assert(yautils::fieldsCount<Empty>() == 0);
+static_assert(yautils::fieldsCount<Body>() == 2);
+static_assert(yautils::fieldsCount<Outer>() == 2);
+static_assert(yautils::fieldsCount<WrappedBody>() == 2);
+static_assert(yautils::fieldsCount<OptionalBody>() == 2);
+static_assert(yautils::fieldsCount<MoveBody>() == 2);
+static_assert(yautils::fieldsCount<ConstFields>() == 2);
+static_assert(yautils::fieldsCount<VolatileFields>() == 2);
 
-static_assert(std::same_as<reflect::FieldType<0, Body>, int>);
-static_assert(std::same_as<reflect::FieldType<1, Body>, std::string>);
-static_assert(std::same_as<reflect::FieldType<0, Outer>, Nested>);
-static_assert(std::same_as<reflect::FieldType<0, WrappedBody>, Wrapper<0>>);
-static_assert(std::same_as<reflect::FieldType<1, WrappedBody>, Wrapper<1>>);
-static_assert(std::same_as<reflect::FieldType<63, Body64>, int>);
-static_assert(std::same_as<reflect::FieldType<0, const Body>, int>);
-static_assert(std::same_as<reflect::FieldType<0, Body&>, int>);
-static_assert(std::same_as<reflect::FieldType<1, OptionalBody>, std::optional<int>>);
-static_assert(std::same_as<reflect::FieldType<0, ConstFields>, int>);
-static_assert(std::same_as<reflect::FieldType<1, ConstFields>, std::string>);
-static_assert(std::same_as<reflect::FieldType<0, VolatileFields>, int>);
+static_assert(std::same_as<yautils::FieldType<0, Body>, int>);
+static_assert(std::same_as<yautils::FieldType<1, Body>, std::string>);
+static_assert(std::same_as<yautils::FieldType<0, Outer>, Nested>);
+static_assert(std::same_as<yautils::FieldType<0, WrappedBody>, Wrapper<0>>);
+static_assert(std::same_as<yautils::FieldType<1, WrappedBody>, Wrapper<1>>);
+static_assert(std::same_as<yautils::FieldType<0, const Body>, int>);
+static_assert(std::same_as<yautils::FieldType<0, Body&>, int>);
+static_assert(std::same_as<yautils::FieldType<1, OptionalBody>, std::optional<int>>);
+static_assert(std::same_as<yautils::FieldType<0, ConstFields>, int>);
+static_assert(std::same_as<yautils::FieldType<1, ConstFields>, std::string>);
+static_assert(std::same_as<yautils::FieldType<0, VolatileFields>, int>);
 
-static_assert(reflect::fieldsCount<OneField>() == 1);
-static_assert(reflect::fieldsCount<ThreeFields>() == 3);
-static_assert(reflect::fieldsCount<BodyWithRequiredField>() == 2);
+static_assert(yautils::fieldsCount<OneField>() == 1);
+static_assert(yautils::fieldsCount<ThreeFields>() == 3);
+static_assert(yautils::fieldsCount<BodyWithRequiredField>() == 2);
 
-static_assert(std::same_as<reflect::FieldsTuple<Empty>, std::tuple<>>);
-static_assert(std::same_as<reflect::FieldsTuple<Body>, std::tuple<int, std::string>>);
-static_assert(std::same_as<reflect::FieldsTuple<const Body>, std::tuple<int, std::string>>);
-static_assert(std::same_as<reflect::FieldsTuple<Body&>, std::tuple<int, std::string>>);
-static_assert(std::same_as<reflect::FieldsTuple<BodyWithRequiredField>, std::tuple<int, RequiredField>>);
-static_assert(std::same_as<std::tuple_element_t<1, reflect::FieldsTuple<Body>>, std::string>);
-static_assert(std::same_as<reflect::FieldType<1, Body>, std::tuple_element_t<1, reflect::FieldsTuple<Body>>>);
-static_assert(std::tuple_size_v<reflect::FieldsTuple<Body>> == reflect::fieldsCount<Body>());
-static_assert(std::tuple_size_v<reflect::FieldsTuple<Body64>> == 64);
-static_assert(std::same_as<std::tuple_element_t<63, reflect::FieldsTuple<Body64>>, int>);
+static_assert(std::same_as<yautils::FieldsTuple<Empty>, std::tuple<>>);
+static_assert(std::same_as<yautils::FieldsTuple<Body>, std::tuple<int, std::string>>);
+static_assert(std::same_as<yautils::FieldsTuple<const Body>, std::tuple<int, std::string>>);
+static_assert(std::same_as<yautils::FieldsTuple<Body&>, std::tuple<int, std::string>>);
+static_assert(std::same_as<yautils::FieldsTuple<BodyWithRequiredField>, std::tuple<int, RequiredField>>);
+static_assert(std::same_as<std::tuple_element_t<1, yautils::FieldsTuple<Body>>, std::string>);
+static_assert(std::same_as<yautils::FieldType<1, Body>, std::tuple_element_t<1, yautils::FieldsTuple<Body>>>);
+static_assert(std::tuple_size_v<yautils::FieldsTuple<Body>> == yautils::fieldsCount<Body>());
 
-static_assert(std::same_as<decltype(reflect::fields(std::declval<Empty&>())), std::tuple<>>);
-static_assert(std::same_as<decltype(reflect::fields(std::declval<Body&>())), std::tuple<int&, std::string&>>);
+static_assert(std::same_as<decltype(yautils::fields(std::declval<Empty&>())), std::tuple<>>);
+static_assert(std::same_as<decltype(yautils::fields(std::declval<Body&>())), std::tuple<int&, std::string&>>);
 static_assert(
-    std::same_as<decltype(reflect::fields(std::declval<const Body&>())), std::tuple<const int&, const std::string&>>);
-static_assert(std::same_as<decltype(reflect::fields(std::declval<Body&&>())), std::tuple<int&&, std::string&&>>);
-static_assert(std::same_as<decltype(reflect::fields(std::declval<const Body&&>())),
+    std::same_as<decltype(yautils::fields(std::declval<const Body&>())), std::tuple<const int&, const std::string&>>);
+static_assert(std::same_as<decltype(yautils::fields(std::declval<Body&&>())), std::tuple<int&&, std::string&&>>);
+static_assert(std::same_as<decltype(yautils::fields(std::declval<const Body&&>())),
                            std::tuple<const int&&, const std::string&&>>);
 
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<Body&>())), int&>);
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<const Body&>())), const int&>);
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<Body&&>())), int&&>);
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<const Body&&>())), const int&&>);
-static_assert(std::same_as<decltype(reflect::getField<1>(std::declval<Body&>())), std::string&>);
-static_assert(std::same_as<decltype(reflect::getField<1>(std::declval<const Body&&>())), const std::string&&>);
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<MoveBody&>())), std::unique_ptr<int>&>);
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<MoveBody&&>())), std::unique_ptr<int>&&>);
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<ConstFields&>())), const int&>);
-static_assert(std::same_as<decltype(reflect::getField<1>(std::declval<ConstFields&>())), const std::string&>);
-static_assert(std::same_as<decltype(reflect::getField<0>(std::declval<VolatileFields&>())), volatile int&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<Body&>())), int&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<const Body&>())), const int&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<Body&&>())), int&&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<const Body&&>())), const int&&>);
+static_assert(std::same_as<decltype(yautils::getField<1>(std::declval<Body&>())), std::string&>);
+static_assert(std::same_as<decltype(yautils::getField<1>(std::declval<const Body&&>())), const std::string&&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<MoveBody&>())), std::unique_ptr<int>&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<MoveBody&&>())), std::unique_ptr<int>&&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<ConstFields&>())), const int&>);
+static_assert(std::same_as<decltype(yautils::getField<1>(std::declval<ConstFields&>())), const std::string&>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<VolatileFields&>())), volatile int&>);
 
-static_assert(noexcept(reflect::fieldsCount<Body>()));
-static_assert(noexcept(reflect::fields(std::declval<Body&>())));
-static_assert(noexcept(reflect::fields(std::declval<const Body&>())));
-static_assert(noexcept(reflect::fields(std::declval<Body&&>())));
-static_assert(noexcept(reflect::getField<0>(std::declval<Body&>())));
-static_assert(noexcept(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept {})));
-static_assert(std::same_as<decltype(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept {})), void>);
+static_assert(noexcept(yautils::fieldsCount<Body>()));
+static_assert(noexcept(yautils::fields(std::declval<Body&>())));
+static_assert(noexcept(yautils::fields(std::declval<const Body&>())));
+static_assert(noexcept(yautils::fields(std::declval<Body&&>())));
+static_assert(noexcept(yautils::getField<0>(std::declval<Body&>())));
+static_assert(noexcept(yautils::forEachField(std::declval<Body&>(), [](auto&&...) noexcept {})));
+static_assert(std::same_as<decltype(yautils::forEachField(std::declval<Body&>(), [](auto&&...) noexcept {})), void>);
 static_assert(
-    std::same_as<decltype(reflect::forEachField(std::declval<Body&>(), [](auto&&...) noexcept { return 7; })), int>);
+    std::same_as<decltype(yautils::forEachField(std::declval<Body&>(), [](auto&&...) noexcept { return 7; })), int>);
 
-static_assert(std::same_as<decltype(reflect::forEachField(std::declval<const Body&>(),
+static_assert(std::same_as<decltype(yautils::forEachField(std::declval<const Body&>(),
                                                           [](const int&, const std::string&) noexcept {})),
                            void>);
-static_assert(std::same_as<decltype(reflect::forEachField(std::declval<Body&&>(), [](auto&&...) noexcept {})), void>);
+static_assert(std::same_as<decltype(yautils::forEachField(std::declval<Body&&>(), [](auto&&...) noexcept {})), void>);
 
 constexpr bool forEachFieldRvalueCategories = []
 {
     Outer outer {};
     bool  okay = false;
-    reflect::forEachField(static_cast<Outer&&>(outer),
+    yautils::forEachField(static_cast<Outer&&>(outer),
                           [&](auto&& nested, auto&& tail)
                           { okay = std::same_as<decltype(nested), Nested&&> and std::same_as<decltype(tail), int&&>; });
     return okay;
 }();
 static_assert(forEachFieldRvalueCategories);
 
-static_assert(std::same_as<decltype(reflect::forEachField(std::declval<const Body&&>(),
+static_assert(std::same_as<decltype(yautils::forEachField(std::declval<const Body&&>(),
                                                           [](const int&&, const std::string&&) noexcept {})),
                            void>);
-static_assert(std::same_as<decltype(reflect::forEachField(std::declval<volatile Body&>(),
+static_assert(std::same_as<decltype(yautils::forEachField(std::declval<volatile Body&>(),
                                                           [](volatile int&, volatile std::string&) noexcept {})),
                            void>);
 
-static_assert(requires { reflect::forEachField(std::declval<Body&>(), RvalueOnlyVisitor {}); });
+static_assert(requires { yautils::forEachField(std::declval<Body&>(), RvalueOnlyVisitor {}); });
 static_assert(not std::is_invocable_v<RvalueOnlyVisitor&, int&, std::string&>);
-static_assert(requires { reflect::forEachField(std::declval<Body&>(), std::declval<LvalueOnlyVisitor&>()); });
-static_assert(requires { reflect::forEachField(std::declval<Body&>(), MoveOnlyVisitor {}); });
+static_assert(requires { yautils::forEachField(std::declval<Body&>(), std::declval<LvalueOnlyVisitor&>()); });
+static_assert(requires { yautils::forEachField(std::declval<Body&>(), MoveOnlyVisitor {}); });
 
 constexpr bool forEachFieldVisitsFields = []
 {
@@ -309,7 +360,7 @@ constexpr bool forEachFieldVisitsFields = []
         .tail   = 3,
     };
     int sum = 0;
-    reflect::forEachField(outer,
+    yautils::forEachField(outer,
                           [&](Nested& nested, int& tail)
                           {
                               sum          = nested.left + nested.right + tail;
@@ -324,7 +375,7 @@ constexpr bool emptyVisited = []
 {
     Empty empty {};
     bool  called = false;
-    reflect::forEachField(empty,
+    yautils::forEachField(empty,
                           [&](auto&&... fields)
                           {
                               static_assert(sizeof...(fields) == 0);
@@ -334,15 +385,16 @@ constexpr bool emptyVisited = []
 }();
 static_assert(emptyVisited);
 
-static_assert(noexcept(reflect::forEachFieldIndex<Body>([](auto) noexcept {})));
-static_assert(std::same_as<decltype(reflect::forEachFieldIndex<Body>([](auto) noexcept {})), void>);
-static_assert(std::same_as<decltype(reflect::forEachFieldIndex<Body>([](auto) { return 7; })), void>);
+static_assert(noexcept(yautils::forEachFieldIndex<Body>([](auto) noexcept {})));
+static_assert(std::same_as<decltype(yautils::forEachFieldIndex<Body>([](auto) noexcept {})), void>);
+static_assert(std::same_as<decltype(yautils::forEachFieldIndex<Body>([](auto) { return 7; })), void>);
+static_assert(requires(NonCopyableIndexVisitor& visitor) { yautils::forEachFieldIndex<Body>(visitor); });
 
 constexpr auto bodyIndices = []
 {
-    std::array<std::size_t, reflect::fieldsCount<Body>()> result {};
+    std::array<std::size_t, yautils::fieldsCount<Body>()> result {};
     std::size_t                                           next = 0;
-    reflect::forEachFieldIndex<Body>(
+    yautils::forEachFieldIndex<Body>(
         [&](auto index)
         {
             constexpr auto current = decltype(index)::value;
@@ -356,79 +408,85 @@ static_assert(bodyIndices == std::array<std::size_t, 2> {0, 1});
 constexpr bool emptyIndexVisited = []
 {
     bool called = false;
-    reflect::forEachFieldIndex<Empty>([&](auto) { called = true; });
+    yautils::forEachFieldIndex<Empty>([&](auto) { called = true; });
     return called;
 }();
 static_assert(not emptyIndexVisited);
 
-constexpr int lastField64 = []
+template <std::size_t limit, class BodyT>
+constexpr bool body64Coverage()
 {
-    Body64 body {};
-    reflect::getField<63>(body) = 63;
-    return body.field63;
-}();
-static_assert(lastField64 == 63);
+    if constexpr (limit >= 64)
+    {
+        static_assert(yautils::fieldsCount<BodyT>() == 64);
+        static_assert(std::same_as<yautils::FieldType<63, BodyT>, int>);
+        static_assert(std::tuple_size_v<yautils::FieldsTuple<BodyT>> == 64);
+        static_assert(std::same_as<std::tuple_element_t<63, yautils::FieldsTuple<BodyT>>, int>);
 
-constexpr bool body64Coverage = []
-{
-    Body64      body {};
-    bool        okay     = true;
-    std::size_t expected = 0;
-    reflect::forEachField(body,
-                          [&](auto&... fields)
-                          {
-                              auto assign = [&](auto& field)
+        BodyT body {};
+        yautils::getField<63>(body) = 63;
+        bool        okay            = body.field63 == 63;
+        std::size_t expected        = 0;
+        yautils::forEachField(body,
+                              [&](auto&... fields)
                               {
-                                  okay  = okay and std::same_as<decltype(field), int&>;
-                                  field = static_cast<int>(expected++);
-                              };
-                              (assign(fields), ...);
-                          });
-    std::size_t readIndex = 0;
-    reflect::forEachField(body,
-                          [&](auto&... fields)
-                          {
-                              auto checkField = [&](const auto& field)
+                                  auto assign = [&](auto& field)
+                                  {
+                                      okay  = okay and std::same_as<decltype(field), int&>;
+                                      field = static_cast<int>(expected++);
+                                  };
+                                  (assign(fields), ...);
+                              });
+        std::size_t readIndex = 0;
+        yautils::forEachField(body,
+                              [&](auto&... fields)
                               {
-                                  okay = okay and field == static_cast<int>(readIndex++);
-                              };
-                              (checkField(fields), ...);
-                          });
-    return okay and expected == 64 and readIndex == 64;
-}();
-static_assert(body64Coverage);
+                                  auto checkField = [&](const auto& field)
+                                  {
+                                      okay = okay and field == static_cast<int>(readIndex++);
+                                  };
+                                  (checkField(fields), ...);
+                              });
+        return okay and expected == 64 and readIndex == 64;
+    }
+    else
+    {
+        return true;
+    }
+}
+static_assert(body64Coverage<yautils::maxFields, Body64>());
 
 void testAccess()
 {
     Body body {.number = 41, .text = "hello"};
-    reflect::getField<0>(body) = 42;
-    reflect::getField<1>(body).push_back('!');
+    yautils::getField<0>(body) = 42;
+    yautils::getField<1>(body).push_back('!');
     check(body.number == 42, "getField<0> mutates the first field");
     check(body.text == "hello!", "getField<1> mutates the second field");
 
     const Body& constBody = body;
-    check(reflect::getField<0>(constBody) == 42, "getField reads a const field");
-    check(reflect::getField<1>(constBody) == "hello!", "getField reads a const string field");
+    check(yautils::getField<0>(constBody) == 42, "getField reads a const field");
+    check(yautils::getField<1>(constBody) == "hello!", "getField reads a const string field");
 
-    std::string moved = reflect::getField<1>(std::move(body));
+    std::string moved = yautils::getField<1>(std::move(body));
     check(moved == "hello!", "getField forwards an rvalue field");
 }
 
 void testFieldsView()
 {
     Body body {.number = 1, .text = "a"};
-    auto refs         = reflect::fields(body);
+    auto refs         = yautils::fields(body);
     std::get<0>(refs) = 10;
     std::get<1>(refs).push_back('!');
     check(body.number == 10, "fields returns mutable references");
     check(body.text == "a!", "fields exposes string field mutation");
 
     const Body& constBody = body;
-    auto        constRefs = reflect::fields(constBody);
+    auto        constRefs = yautils::fields(constBody);
     check(std::get<0>(constRefs) == 10, "fields keeps constness");
     check(std::get<1>(constRefs) == "a!", "fields exposes a const string field");
 
-    auto        moved = reflect::fields(std::move(body));
+    auto        moved = yautils::fields(std::move(body));
     std::string text  = std::get<1>(std::move(moved));
     check(text == "a!", "fields preserves rvalue field category");
 }
@@ -436,30 +494,30 @@ void testFieldsView()
 void testConstFields()
 {
     ConstFields body {.number = 42, .text = "const"};
-    check(reflect::getField<0>(body) == 42, "getField reads a const int field");
-    check(reflect::getField<1>(body) == "const", "getField reads a const string field");
+    check(yautils::getField<0>(body) == 42, "getField reads a const int field");
+    check(yautils::getField<1>(body) == "const", "getField reads a const string field");
 }
 
 void testOptionalField()
 {
     OptionalBody body {.id = 1, .maybe = 5};
-    auto&        maybe = reflect::getField<1>(body);
+    auto&        maybe = yautils::getField<1>(body);
     check(maybe.has_value() and *maybe == 5, "getField accesses a std::optional field");
 }
 
 void testMoveOnly()
 {
     MoveBody body {.owned = std::make_unique<int>(5), .tag = 7};
-    auto     owned = reflect::getField<0>(std::move(body));
+    auto     owned = yautils::getField<0>(std::move(body));
     check(owned != nullptr and *owned == 5, "getField moves a move-only field");
-    check(reflect::getField<1>(body) == 7, "getField leaves an unrelated field intact");
+    check(yautils::getField<1>(body) == 7, "getField leaves an unrelated field intact");
 }
 
 void testForEach()
 {
     Body        body {.number = 1, .text = "a"};
     std::size_t calls  = 0;
-    int         result = reflect::forEachField(body,
+    int         result = yautils::forEachField(body,
                                                [&](int& number, std::string& text)
                                                {
                                            ++calls;
@@ -472,6 +530,25 @@ void testForEach()
     check(body.number == 11, "forEachField receives mutable field references");
     check(body.text == "a!", "forEachField can mutate string fields");
 }
+
+void testForEachFieldIndexVisitor()
+{
+    StatefulIndexVisitor stateful;
+    yautils::forEachFieldIndex<Body>(stateful);
+    check(stateful.calls == 2, "forEachFieldIndex invokes a stateful lvalue visitor for each field");
+    check(stateful.sum == 1, "forEachFieldIndex shares one stateful lvalue visitor across invocations");
+
+    int                  sum = 0;
+    MoveOnlyIndexVisitor moveOnly {sum};
+    yautils::forEachFieldIndex<Body>(std::move(moveOnly));
+    check(sum == 1, "forEachFieldIndex invokes a move-only rvalue visitor");
+
+    CopyCountingIndexVisitor::copies = 0;
+    CopyCountingIndexVisitor notCopied;
+    yautils::forEachFieldIndex<Body>(notCopied);
+    check(notCopied.calls == 2, "forEachFieldIndex invokes an lvalue visitor for each field");
+    check(CopyCountingIndexVisitor::copies == 0, "forEachFieldIndex does not copy an lvalue visitor");
+}
 }  // namespace
 
 int main()
@@ -482,6 +559,7 @@ int main()
     testOptionalField();
     testMoveOnly();
     testForEach();
+    testForEachFieldIndexVisitor();
     if (failures() != 0)
     {
         std::cerr << failures() << " check(s) failed\n";

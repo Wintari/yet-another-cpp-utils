@@ -69,4 +69,4 @@ struct TooMany
     int field64;
 };
 
-static_assert(yautils::reflect::fieldsCount<TooMany>() == 65);
+static_assert(yautils::fieldsCount<TooMany>() == 65);

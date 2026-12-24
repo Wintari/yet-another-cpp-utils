@@ -1,10 +1,9 @@
-if(NOT DEFINED COMPILER OR NOT DEFINED INCLUDE_DIR OR NOT DEFINED MAX_KEYS OR NOT DEFINED EXPECT OR NOT DEFINED SOURCE)
-    message(FATAL_ERROR "compile-fail test requires COMPILER, INCLUDE_DIR, MAX_KEYS, EXPECT and SOURCE")
+if(NOT DEFINED COMPILER OR NOT DEFINED INCLUDE_DIR OR NOT DEFINED EXPECT OR NOT DEFINED SOURCE)
+    message(FATAL_ERROR "compile-fail test requires COMPILER, INCLUDE_DIR, EXPECT and SOURCE")
 endif()
 
 execute_process(
     COMMAND "${COMPILER}" -std=c++20 -fno-exceptions -fno-rtti
-            "-DYAUTILS_STATIC_HASH_MAX_KEYS=${MAX_KEYS}"
             "-I${INCLUDE_DIR}"
             -fsyntax-only "${SOURCE}"
     RESULT_VARIABLE compile_result
