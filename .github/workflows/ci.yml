@@ -73,11 +73,14 @@ jobs:
           libs/expected/tests/expectedTests.cpp
           libs/reflect/include/yautils/reflect.hpp
           libs/reflect/tests/reflectTests.cpp
+          libs/staticHash/include/yautils/staticHash.hpp
+          libs/staticHash/tests/staticHashTests.cpp
       - name: Run clang-tidy
         run: >
           clang-tidy-18 -p build
           libs/expected/tests/expectedTests.cpp
           libs/reflect/tests/reflectTests.cpp
+          libs/staticHash/tests/staticHashTests.cpp
           --warnings-as-errors=*
       - name: Run cppcheck
         run: python3 runCppcheck.py --build-dir build

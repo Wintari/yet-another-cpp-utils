@@ -52,7 +52,7 @@ struct Outer
     int    tail;
 };
 
-template <std::size_t Index>
+template <std::size_t index>
 struct Wrapper
 {
     int value;
