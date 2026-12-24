@@ -147,16 +147,16 @@ struct BuildPlan
 consteval std::uint32_t attemptBudget(std::size_t entryCount) noexcept
 {
     constexpr std::array<std::uint32_t, 10> budgets {
-        15565,
-        7782,
-        7782,
-        3891,
-        1946,
-        973,
-        486,
-        243,
-        122,
-        61,
+        12288,
+        6144,
+        6144,
+        3072,
+        1536,
+        768,
+        384,
+        192,
+        96,
+        48,
     };
     const auto  index       = std::countr_zero(std::bit_ceil(entryCount));
     const auto* budgetTable = budgets.data();
@@ -344,40 +344,16 @@ public:
     [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
     {
         auto index = Layout::home(key, plan.hashMultiplier);
-        if constexpr (plan.maxProbe == 1)
+        for (std::uint16_t probe = 0; probe < plan.maxProbe; ++probe)
         {
             const auto& slot = slots.data()[index];
-            return slot.key == key ? slot.value : nullptr;
-        }
-        else if constexpr (plan.maxProbe <= 4)
-        {
-            for (std::uint16_t probe = 0; probe < plan.maxProbe; ++probe)
+            if (slot.key == key)
             {
-                const auto& slot = slots.data()[index];
-                if (slot.key == key)
-                {
-                    return slot.value;
-                }
-                index = Layout::next(index);
+                return slot.value;
             }
-            return nullptr;
+            index = Layout::next(index);
         }
-        else
-        {
-            for (;;)
-            {
-                const auto& slot = slots.data()[index];
-                if (slot.value == nullptr)
-                {
-                    return nullptr;
-                }
-                if (slot.key == key)
-                {
-                    return slot.value;
-                }
-                index = Layout::next(index);
-            }
-        }
+        return nullptr;
     }
 };
 

@@ -12,7 +12,7 @@
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
 - [`libs/reflect`](libs/reflect/README.md) — `yautils::fieldsCount`, `yautils::fields`, `yautils::FieldsTuple`, `yautils::FieldType`, `yautils::getField` и `yautils::forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
-- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded/linear probing; максимум — `yautils::maxKeys` (1024).
+- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded lookup; максимум — `yautils::maxKeys` (1024).
 
 ## Процесс
 

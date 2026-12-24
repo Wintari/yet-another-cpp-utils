@@ -1,6 +1,6 @@
 # staticHash
 
-Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей. Публичный API — `yautils::makeMap` и `yautils::maxKeys` в namespace `yautils`; внутренние детали (`TableLayout`, `BuildPlan`, `Map` и другие) живут в `yautils::staticHashDetail` и не входят в публичный контракт. Для всех размеров N ≥ 2 одна таблица `Map`: `makeMap` выбирает план с минимальным максимумом успешной пробы (`maxProbe`), при возможности уменьшает perfect-таблицу до `2B`/`B`, а lookup использует ограниченную проверку до 4 слотов. Runtime-инициализации или аллокаций нет.
+Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей. Публичный API — `yautils::makeMap` и `yautils::maxKeys` в namespace `yautils`; внутренние детали (`TableLayout`, `BuildPlan`, `Map` и другие) живут в `yautils::staticHashDetail` и не входят в публичный контракт. Для всех размеров N ≥ 2 одна таблица `Map`: `makeMap` выбирает план с минимальным максимумом успешной пробы (`maxProbe`), при возможности уменьшает perfect-таблицу до `2B`/`B`, а lookup всегда проверяет не более `maxProbe` слотов. Runtime-инициализации или аллокаций нет.
 
 ```cpp
 #include "yautils/staticHash.hpp"
@@ -52,15 +52,15 @@ static_assert(table.find(5U) == nullptr);
    - если perfect не найден — остаётся лучший по `maxProbe` план на `4B`.
 3. `makeTable<EntriesT, plan>(entries)` — возвращает `EmptyMap`, `SingletonMap` или `Map<EntriesT, plan>`.
 
-Бюджеты попыток (одна таблица из 10 значений; индекс — `std::countr_zero(std::bit_ceil(N)) − 1`; пересчитаны после добавления tie-break; откалиброваны под Clang 23.1.8 с дефолтным лимитом 1 048 576 constexpr-шагов, без специальных флагов):
+Бюджеты попыток (одна таблица из 10 значений; индекс — `std::countr_zero(std::bit_ceil(N)) − 1`; снижены до 0.75× исходных после замера стоимости tie-break; откалиброваны под Clang 23.1.8 с дефолтным лимитом 1 048 576 constexpr-шагов, без специальных флагов):
 
 | bitceil(N) | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| attempts | 15565 | 7782 | 7782 | 3891 | 1946 | 973 | 486 | 243 | 122 | 61 |
+| attempts | 12288 | 6144 | 6144 | 3072 | 1536 | 768 | 384 | 192 | 96 | 48 |
 
 `buildPlan` вызывается только после проверки лимита и только для N ≥ 2, поэтому таблица покрывает все допустимые `bit_ceil(N)`.
 
-`find` зависит от `if constexpr (plan.maxProbe)`: при `maxProbe == 1` проверяется один домашний слот; при `2 <= maxProbe <= 4` — фиксированная последовательность не более чем из `maxProbe` слотов от `home`; при `maxProbe > 4` — обычный линейный цикл до `nullptr`. Если за `maxProbe` проверок ключ не найден, `find` возвращает `nullptr`: для present-ключа это следствие выбранного плана, для отсутствующего — граница не позволяет ему находиться дальше.
+`find` всегда выполняет один цикл `probe = 0..plan.maxProbe-1` от `home`: при совпадении ключа возвращается `value`, после `maxProbe` проверок — `nullptr`. Для `maxProbe == 1` это ровно один домашний слот. Отдельных веток для perfect/unroll/fallback и неограниченного цикла больше нет; `maxProbe` — constexpr-граница, поэтому компилятор сам решает, разворачивать ли цикл. Если за `maxProbe` проверок ключ не найден, `find` возвращает `nullptr`.
 
 ## CMake
 
@@ -73,13 +73,13 @@ target_link_libraries(app PRIVATE cpp_utils::staticHash)
 
 Лимит не является опцией сборки: `yautils::maxKeys` всегда равен 1024. Заголовок самодостаточен — при подключении без CMake-цели не нужно определять никаких макросов. Специальные флаги для seed-поиска не нужны: раскладка должна укладываться в дефолтный лимит Clang 1 048 576 constexpr-шагов. GCC-сборка локально не проверялась.
 
-Тесты: `libs/staticHash/tests/staticHashTests.cpp` (compile-time и runtime lookup, perfect-успех, fallback с длинной цепочкой, N=65/256/1024, разные ширины ключей, ключ `0` для singleton/perfect/bounded/fallback, non-copyable/non-movable asserts, белые ящики `staticHashDetail`: `buildPlan`, `TableLayout` и длинная цепочка через `Map<EntriesT, plan>`) и `tests/compileFail/` (дубликаты, включая дубликат `0`, неподдерживаемые типы, 1025 ключей с диагностикой про `maxKeys`). Запуск: `ctest --test-dir build --output-on-failure`.
+Тесты: `libs/staticHash/tests/staticHashTests.cpp` (compile-time и runtime lookup, perfect-успех, bounded lookup с длинной цепочкой, N=65/256/1024, разные ширины ключей, ключ `0` для singleton/perfect/bounded, non-copyable/non-movable asserts, белые ящики `staticHashDetail`: `buildPlan`, `TableLayout` и длинная цепочка через `Map<EntriesT, plan>`) и `tests/compileFail/` (дубликаты, включая дубликат `0`, неподдерживаемые типы, 1025 ключей с диагностикой про `maxKeys`). Запуск: `ctest --test-dir build --output-on-failure`.
 
 ## Ограничения
 
 - Только целочисленные беззнаковые ключи; строк, enum, составных ключей и пользовательских hash/equality нет.
 - Только неизменяемая key → value map; `Set`, insert/erase, итераторы и runtime-изменяемость не входят в v1.
 - Жёсткий максимум — 1024 ключа; большие наборы надо разбивать.
-- Гарантии O(1) в худшем случае нет: perfect-план вероятностный и ограничен бюджетом; линейный цикл корректен всегда, но на состязательных ключах может иметь длинные цепочки.
+- Гарантии O(1) в худшем случае нет: perfect-план вероятностный и ограничен бюджетом; bounded lookup корректен всегда, но на состязательных ключах `maxProbe` может быть большим.
 - Обычная ёмкость `4B` при N не степени двойки даёт 4–8×N слотов; perfect-план может использовать `2B` или `B`. Pointer-слот `{key, pointer}` занимает 16 байт при 8-байтовых key/value; N=64 — 4096 байт, N=1024 — 65 536 байт (perfect — до 16 384 байт при `B`). `control`-массива нет ни для одного размера.
 - `makeMap` — только `consteval`: набор ключей и значений должен быть известен на этапе компиляции.
