@@ -140,16 +140,16 @@ struct BuildPlan
 consteval std::uint32_t attemptBudget(std::size_t entryCount) noexcept
 {
     constexpr std::array<std::uint32_t, 10> budgets {
-        12288,
-        6144,
-        6144,
-        3072,
-        1536,
-        768,
-        384,
-        192,
-        96,
-        48,
+        16384,
+        8192,
+        8192,
+        4096,
+        2048,
+        1024,
+        512,
+        256,
+        128,
+        64,
     };
     const auto  index       = std::countr_zero(std::bit_ceil(entryCount));
     const auto* budgetTable = budgets.data();
