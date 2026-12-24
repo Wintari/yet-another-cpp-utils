@@ -10,3 +10,20 @@ cpp_utils_declare_library(staticHash)
 
 cpp_utils_resolve()
 cpp_utils_install_package()
+
+if(BUILD_TESTING
+   AND TARGET cpp_utils_expected
+   AND TARGET cpp_utils_reflect
+   AND TARGET cpp_utils_staticHash)
+  add_test(
+    NAME cpp_utils_install_consumer
+    COMMAND "${CMAKE_COMMAND}"
+            "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/installConsumer"
+            "-DCTEST_COMMAND=${CMAKE_CTEST_COMMAND}"
+            "-DCONFIG=${CMAKE_BUILD_TYPE}"
+            "-DGENERATOR=${CMAKE_GENERATOR}"
+            "-DCOMPILER=${CMAKE_CXX_COMPILER}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/runInstallConsumer.cmake"
+  )
+endif()

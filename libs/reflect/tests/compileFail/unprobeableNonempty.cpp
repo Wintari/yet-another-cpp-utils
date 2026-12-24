@@ -13,4 +13,4 @@ struct Body
     int        second;
 };
 
-static_assert(yautils::reflect::fieldsCount<Body>() == 0);
+static_assert(yautils::fieldsCount<Body>() == 0);

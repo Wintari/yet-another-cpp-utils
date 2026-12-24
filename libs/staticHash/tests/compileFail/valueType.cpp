@@ -11,4 +11,4 @@ struct NoDefault
 };
 
 inline constexpr std::array<std::pair<unsigned, NoDefault>, 1> entries {{{1u, NoDefault {5}}}};
-inline constexpr auto map = yautils::staticHash::makeMap<entries>();
+inline constexpr auto map = yautils::makeMap<entries>();

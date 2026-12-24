@@ -11,17 +11,11 @@
 #include <type_traits>
 #include <utility>
 
-#ifndef YAUTILS_STATIC_HASH_MAX_KEYS
-    #error "yautils::staticHash requires YAUTILS_STATIC_HASH_MAX_KEYS; link the cpp_utils::staticHash CMake target"
-#endif
-
-namespace yautils::staticHash
+namespace yautils
 {
-inline constexpr std::size_t maxKeys = YAUTILS_STATIC_HASH_MAX_KEYS;
+inline constexpr std::size_t maxKeys = 1024;
 
-#undef YAUTILS_STATIC_HASH_MAX_KEYS
-
-namespace detail
+namespace staticHashDetail
 {
 constexpr std::uint64_t splitMix64(std::uint64_t value) noexcept
 {
@@ -48,21 +42,20 @@ consteval bool valueOperationsAreConstexpr(ValueT first, ValueT second) noexcept
 }
 
 template <class EntriesT>
-struct EntryTraits;
-
-template <class KeyT, class ValueT, std::size_t entrysCount>
-struct EntryTraits<std::array<std::pair<KeyT, ValueT>, entrysCount>>
+struct EntryArrayTraits
 {
-    using KeyType                           = KeyT;
-    using ValueType                         = ValueT;
-    static constexpr std::size_t entryCount = entrysCount;
+    static constexpr bool isEntryArray = false;
 };
 
-template <class EntriesT>
-inline constexpr bool isEntryArray = false;
+template <class KeyT, class ValueT, std::size_t entriesCount>
+struct EntryArrayTraits<std::array<std::pair<KeyT, ValueT>, entriesCount>>
+{
+    using KeyType   = KeyT;
+    using ValueType = ValueT;
 
-template <class KeyT, class ValueT, std::size_t entrysCount>
-inline constexpr bool isEntryArray<std::array<std::pair<KeyT, ValueT>, entrysCount>> = true;
+    static constexpr bool        isEntryArray = true;
+    static constexpr std::size_t entryCount   = entriesCount;
+};
 
 template <auto entries>
 consteval bool hasDuplicateKeys() noexcept
@@ -86,12 +79,60 @@ consteval bool hasDuplicateKeys() noexcept
     }
 }
 
-template <std::size_t slotsCount>
-consteval unsigned hashShiftFor() noexcept
+template <auto entries>
+consteval bool validateEntries() noexcept
 {
-    static_assert(slotsCount >= 2 and std::has_single_bit(slotsCount));
-    return static_cast<unsigned>(64 - std::countr_zero(static_cast<std::uint64_t>(slotsCount)));
+    using EntriesT = std::remove_cvref_t<decltype(entries)>;
+    using Traits   = EntryArrayTraits<EntriesT>;
+    if constexpr (not Traits::isEntryArray)
+    {
+        static_assert(Traits::isEntryArray,
+                      "yautils::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
+        return false;
+    }
+    else
+    {
+        using KeyT   = Traits::KeyType;
+        using ValueT = Traits::ValueType;
+        static_assert(
+            SupportedKey<KeyT>,
+            "yautils::makeMap requires a cv-unqualified unsigned integer key type up to 64 bits, excluding bool");
+        static_assert(SupportedValue<ValueT>,
+                      "yautils::makeMap values must be default-constructible, copyable and copy-assignable");
+        static_assert(Traits::entryCount <= maxKeys, "yautils::makeMap supports at most maxKeys entries");
+        if constexpr (SupportedKey<KeyT> and SupportedValue<ValueT> and Traits::entryCount <= maxKeys)
+        {
+            static_assert(
+                valueOperationsAreConstexpr(ValueT {}, ValueT {}),
+                "yautils::makeMap values must support constexpr default construction, copying and copy assignment");
+            constexpr bool keysAreDistinct = not hasDuplicateKeys<entries>();
+            static_assert(keysAreDistinct, "yautils::makeMap keys must be distinct");
+            return keysAreDistinct;
+        }
+        else
+        {
+            return false;
+        }
+    }
 }
+
+template <class KeyT, std::size_t entryCount>
+struct TableLayout
+{
+    static constexpr std::size_t slotsCount = 4 * std::bit_ceil(entryCount);
+    static_assert(slotsCount > entryCount);
+    static_assert(std::has_single_bit(slotsCount));
+
+    static constexpr unsigned hashShift =
+        static_cast<unsigned>(64 - std::countr_zero(static_cast<std::uint64_t>(slotsCount)));
+
+    [[nodiscard]] static constexpr std::size_t home(KeyT key, std::uint64_t hashMultiplier) noexcept
+    {
+        return static_cast<std::size_t>((static_cast<std::uint64_t>(key) * hashMultiplier) >> hashShift);
+    }
+
+    [[nodiscard]] static constexpr std::size_t next(std::size_t slot) noexcept { return (slot + 1) & (slotsCount - 1); }
+};
 
 constexpr std::uint64_t swissMix = 0x9e3779b97f4a7c15ULL;
 
@@ -102,35 +143,35 @@ struct BuildPlan
 };
 
 // Calibrated to Clang's default 1048576 constexpr steps for 4 * bit_ceil(N) slots.
-consteval std::uint32_t attemptBudget(std::size_t entrysCount) noexcept
+// Precondition: 2 <= entryCount <= maxKeys; makeMap validates it before calling.
+consteval std::uint32_t attemptBudget(std::size_t entryCount) noexcept
 {
-    const auto base = std::bit_ceil(entrysCount);
-    if (base <= 1)
-    {
-        return 0;
-    }
-    if (base == 2)
-    {
-        return 16384;
-    }
-    if (base == 4)
-    {
-        return 8192;
-    }
-    if (base <= 1024)
-    {
-        return static_cast<std::uint32_t>(65536 / base);
-    }
-    return 0;
+    constexpr std::array<std::uint32_t, 10> budgets {
+        16384,
+        8192,
+        8192,
+        4096,
+        2048,
+        1024,
+        512,
+        256,
+        128,
+        64,
+    };
+    const auto  index       = std::countr_zero(std::bit_ceil(entryCount));
+    const auto* budgetTable = budgets.data();
+    return budgetTable[static_cast<std::size_t>(index - 1)];
 }
 
 template <auto entries>
 consteval BuildPlan buildPlan() noexcept
 {
-    constexpr auto entrysCount = entries.size();
-    constexpr auto slotsCount  = 4 * std::bit_ceil(entrysCount);
-    constexpr auto budget      = attemptBudget(entrysCount);
-    constexpr auto hashShift   = hashShiftFor<slotsCount>();
+    using EntriesT = std::remove_cvref_t<decltype(entries)>;
+    using Traits   = EntryArrayTraits<EntriesT>;
+    using KeyT     = Traits::KeyType;
+    using Layout   = TableLayout<KeyT, Traits::entryCount>;
+
+    constexpr auto budget = attemptBudget(Traits::entryCount);
 
     std::size_t   bestProbes     = std::numeric_limits<std::size_t>::max();
     std::uint64_t bestMultiplier = swissMix;
@@ -138,21 +179,21 @@ consteval BuildPlan buildPlan() noexcept
     for (std::uint32_t attempt = 1; attempt <= budget; ++attempt)
     {
         const auto multiplier = splitMix64((static_cast<std::uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL) + 77U) | 1U;
-        std::array<std::uint8_t, slotsCount> used {};
-        std::size_t                          totalProbes = 0;
+        std::array<std::uint8_t, Layout::slotsCount> used {};
+        std::size_t                                  totalProbes = 0;
         for (const auto& entry : entries)
         {
-            auto index = static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * multiplier) >> hashShift);
+            auto        index  = Layout::home(entry.first, multiplier);
             std::size_t probes = 1;
             while (used.data()[index] != 0)
             {
-                index = (index + 1) & (slotsCount - 1);
+                index = Layout::next(index);
                 ++probes;
             }
             used.data()[index]  = 1;
             totalProbes        += probes;
         }
-        if (totalProbes == entrysCount)
+        if (totalProbes == Traits::entryCount)
         {
             return BuildPlan {.isPerfect = true, .hashMultiplier = multiplier};
         }
@@ -201,12 +242,13 @@ private:
     const ValueT* value {};
 };
 
-template <class KeyT, class ValueT, std::size_t entrysCount, std::uint64_t hashMultiplier, bool isPerfect>
+template <class EntriesT, BuildPlan plan>
 class PointerSwissMap : public NonCopyableTable
 {
-    static constexpr std::size_t slotsCount = 4 * std::bit_ceil(entrysCount);
-    static_assert(slotsCount > entrysCount);
-    static_assert(std::has_single_bit(slotsCount));
+    using Traits = EntryArrayTraits<EntriesT>;
+    using KeyT   = Traits::KeyType;
+    using ValueT = Traits::ValueType;
+    using Layout = TableLayout<KeyT, Traits::entryCount>;
 
     struct Slot
     {
@@ -214,22 +256,20 @@ class PointerSwissMap : public NonCopyableTable
         const ValueT* value {};
     };
 
-    static constexpr unsigned hashShift = hashShiftFor<slotsCount>();
-    alignas(64) std::array<Slot, slotsCount> slots {};
+    alignas(64) std::array<Slot, Layout::slotsCount> slots {};
 
 public:
-    explicit constexpr PointerSwissMap(const std::array<std::pair<KeyT, ValueT>, entrysCount>& entries) noexcept
+    explicit constexpr PointerSwissMap(const EntriesT& entries) noexcept
     {
         auto* data = slots.data();
         for (const auto& entry : entries)
         {
-            auto index =
-                static_cast<std::size_t>((static_cast<std::uint64_t>(entry.first) * hashMultiplier) >> hashShift);
-            if constexpr (not isPerfect)
+            auto index = Layout::home(entry.first, plan.hashMultiplier);
+            if constexpr (not plan.isPerfect)
             {
                 while (data[index].value != nullptr)
                 {
-                    index = (index + 1) & (slotsCount - 1);
+                    index = Layout::next(index);
                 }
             }
             data[index].key   = entry.first;
@@ -239,8 +279,8 @@ public:
 
     [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
     {
-        auto index = static_cast<std::size_t>((static_cast<std::uint64_t>(key) * hashMultiplier) >> hashShift);
-        if constexpr (isPerfect)
+        auto index = Layout::home(key, plan.hashMultiplier);
+        if constexpr (plan.isPerfect)
         {
             const auto& slot = slots.data()[index];
             return slot.key == key ? slot.value : nullptr;
@@ -258,75 +298,67 @@ public:
                 {
                     return slot.value;
                 }
-                index = (index + 1) & (slotsCount - 1);
+                index = Layout::next(index);
             }
         }
     }
 };
-}  // namespace detail
+
+template <class EntriesT, BuildPlan plan>
+[[nodiscard]] consteval auto makeTable(const EntriesT& entries) noexcept
+{
+    using Traits = EntryArrayTraits<EntriesT>;
+    using KeyT   = Traits::KeyType;
+    using ValueT = Traits::ValueType;
+
+    if constexpr (Traits::entryCount == 0)
+    {
+        return EmptyMap<KeyT, ValueT> {};
+    }
+    else if constexpr (Traits::entryCount == 1)
+    {
+        return SingletonMap<KeyT, ValueT> {entries.front().first, &entries.front().second};
+    }
+    else
+    {
+        return PointerSwissMap<EntriesT, plan> {entries};
+    }
+}
+}  // namespace staticHashDetail
 
 template <auto entries>
 [[nodiscard]] consteval auto makeMap() noexcept
 {
     using EntriesT = std::remove_cvref_t<decltype(entries)>;
-    if constexpr (not detail::isEntryArray<EntriesT>)
+    using Traits   = staticHashDetail::EntryArrayTraits<EntriesT>;
+    if constexpr (not Traits::isEntryArray)
     {
-        static_assert(detail::isEntryArray<EntriesT>,
-                      "yautils::staticHash::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
-        return detail::EmptyMap<unsigned int, unsigned int> {};
+        static_assert(Traits::isEntryArray,
+                      "yautils::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
+        return staticHashDetail::EmptyMap<unsigned int, unsigned int> {};
     }
     else
     {
-        using Traits        = detail::EntryTraits<EntriesT>;
-        using KeyT          = Traits::KeyType;
-        using ValueT        = Traits::ValueType;
-        constexpr auto size = Traits::entryCount;
-
-        static_assert(
-            detail::SupportedKey<KeyT>,
-            "yautils::staticHash requires a cv-unqualified unsigned integer key type up to 64 bits, excluding bool");
-        static_assert(detail::SupportedValue<ValueT>,
-                      "yautils::staticHash values must be default-constructible, copyable and copy-assignable");
-        static_assert(size <= maxKeys, "yautils::staticHash supports at most maxKeys entries");
-
-        if constexpr (detail::SupportedKey<KeyT> and detail::SupportedValue<ValueT> and size <= maxKeys)
+        using KeyT   = Traits::KeyType;
+        using ValueT = Traits::ValueType;
+        if constexpr (staticHashDetail::validateEntries<entries>())
         {
-            static_assert(
-                detail::valueOperationsAreConstexpr(ValueT {}, ValueT {}),
-                "yautils::staticHash values must support constexpr default construction, copying and copy assignment");
-            constexpr bool keysAreDistinct = not detail::hasDuplicateKeys<entries>();
-            static_assert(keysAreDistinct, "yautils::staticHash keys must be distinct");
-
-            if constexpr (keysAreDistinct)
+            if constexpr (Traits::entryCount >= 2)
             {
-                if constexpr (size == 0)
-                {
-                    return detail::EmptyMap<KeyT, ValueT> {};
-                }
-                else if constexpr (size == 1)
-                {
-                    return detail::SingletonMap<KeyT, ValueT> {entries.front().first, &entries.front().second};
-                }
-                else
-                {
-                    constexpr auto plan = detail::buildPlan<entries>();
-                    return detail::PointerSwissMap<KeyT, ValueT, size, plan.hashMultiplier, plan.isPerfect> {
-                        entries,
-                    };
-                }
+                constexpr auto plan = staticHashDetail::buildPlan<entries>();
+                return staticHashDetail::makeTable<EntriesT, plan>(entries);
             }
             else
             {
-                return detail::EmptyMap<KeyT, ValueT> {};
+                return staticHashDetail::makeTable<EntriesT, staticHashDetail::BuildPlan {}>(entries);
             }
         }
         else
         {
-            return detail::EmptyMap<KeyT, ValueT> {};
+            return staticHashDetail::EmptyMap<KeyT, ValueT> {};
         }
     }
 }
-
-}  // namespace yautils::staticHash
+}  // namespace yautils
 
 #endif

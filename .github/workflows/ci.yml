@@ -10,22 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  openspec:
-    runs-on: ubuntu-latest
-    env:
-      OPENSPEC_TELEMETRY: "0"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22.20.0"
-      - name: Install OpenSpec CLI
-        run: npm install -g @fission-ai/openspec@2.4.1
-      - name: Validate specs and changes
-        run: openspec validate --all
-
   cpp:
     runs-on: ubuntu-latest
     env:
@@ -40,6 +24,12 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=ignore
+      - name: Configure custom reflect field limit
+        run: cmake -S . -B build-reflect8 -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCPP_UTILS_REFLECT_MAX_FIELDS=8
+      - name: Build custom reflect field limit
+        run: cmake --build build-reflect8 --target cpp_utils_reflect_tests
+      - name: Test custom reflect field limit
+        run: ctest --test-dir build-reflect8 --output-on-failure -R "^cpp_utils_reflect"
 
   lint:
     runs-on: ubuntu-24.04
@@ -75,6 +65,7 @@ jobs:
           libs/reflect/tests/reflectTests.cpp
           libs/staticHash/include/yautils/staticHash.hpp
           libs/staticHash/tests/staticHashTests.cpp
+          tests/installConsumer/main.cpp
       - name: Run clang-tidy
         run: >
           clang-tidy-18 -p build

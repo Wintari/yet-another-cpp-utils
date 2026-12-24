@@ -11,12 +11,12 @@
 ## Библиотеки
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
-- [`libs/reflect`](libs/reflect/README.md) — `fieldsCount`, `fields`, `FieldsTuple`, `FieldType`, `getField` и `forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
-- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая `yautils::staticHash` map для беззнаковых целочисленных ключей: pointer-слоты, perfect-hash fast path и uncapped Swiss linear probing.
+- [`libs/reflect`](libs/reflect/README.md) — `yautils::fieldsCount`, `yautils::fields`, `yautils::FieldsTuple`, `yautils::FieldType`, `yautils::getField` и `yautils::forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
+- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, perfect-hash fast path и uncapped Swiss linear probing; максимум — `yautils::maxKeys` (1024).
 
 ## Процесс
 
-Работаем по схеме **spec → test → code**: сначала фиксируем поведение в OpenSpec-спеке, затем тест, затем реализация. Подробности — `AGENTS.md` и `openspec/`.
+Работаем по схеме **spec → test → code**: сначала фиксируем поведение в OpenSpec-спеке, затем тест, затем реализация. Code-репозиторий живёт в контейнере `projects/yet-another-cpp-utils/`; инструкции — в соседнем `../AGENTS.md`, OpenSpec-store — в `../spec/` (store id `yet-another-cpp-utils`).
 
 ## Цель
 
@@ -32,7 +32,7 @@ libs/expected/                  # expected: include/yautils/expected.hpp
 libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-генератор полевых overloads
 libs/staticHash/                # staticHash: include/yautils/staticHash.hpp
 libs/README.md                  # как добавить под-библиотеку
-openspec/                       # локальный OpenSpec-корень проекта
+openspec/config.yaml            # указатель на store yet-another-cpp-utils в ../spec
 ```
 
 ## Как добавить библиотеку
@@ -51,7 +51,7 @@ openspec/                       # локальный OpenSpec-корень пр�
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash.hpp libs\staticHash\tests\staticHashTests.cpp
+clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash.hpp libs\staticHash\tests\staticHashTests.cpp tests\installConsumer\main.cpp
 clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp
 python runCppcheck.py --build-dir build
 openspec validate --all
@@ -61,11 +61,11 @@ openspec validate --all
 
 CI также запускает job `lint` (Ubuntu 24.04) с зафиксированными `clang-format` 23.1.8 (pip), `clang-tidy-18` 18.1.3-1ubuntu1 и `cppcheck` 2.23.0 (собирается из тега исходников): форматирование, clang-tidy с `--warnings-as-errors=*` и `runCppcheck.py`.
 
-Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32` (для нестандартного значения — отдельная build-директория с `BUILD_TESTING=OFF`; тесты рассчитаны на 64). Значение доступно как `yautils::reflect::maxFields`; generated header лежит в build и ставится вместе с библиотекой.
+Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32`. Значение доступно как `yautils::maxFields`; generated header лежит в build и ставится вместе с библиотекой. Тесты учитывают текущий лимит, а CI дополнительно собирает и проверяет конфигурацию с лимитом 8.
 
-Максимум ключей `staticHash` по умолчанию — 1024; его можно переопределить: `-DCPP_UTILS_STATIC_HASH_MAX_KEYS=64` (тоже отдельная build-директория с `BUILD_TESTING=OFF`; тесты рассчитаны на 1024). Значение доступно как `yautils::staticHash::maxKeys`; цель добавляет compile definition и рассчитана на дефолтный constexpr-лимит компилятора.
+Максимум ключей `staticHash` фиксирован в библиотеке — 1024; он доступен как `yautils::maxKeys`. CMake-настройки `CPP_UTILS_STATIC_HASH_MAX_KEYS` больше нет: при `N > maxKeys` компиляция завершается ошибкой.
 
 ## Ссылки
 
-- OpenSpec: `openspec/specs/` (capability-спеки этого репозитория)
+- OpenSpec: `../spec/openspec/specs/` (capability-спеки в store `yet-another-cpp-utils`)
 - Общие практики C++: хаб `yet-another-pet-projects` → `templates/cpp/PRACTICES.md`

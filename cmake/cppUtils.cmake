@@ -138,6 +138,9 @@ function(cpp_utils_library name)
     set(_scope PUBLIC)
   endif()
   target_compile_features(cpp_utils_${name} ${_scope} cxx_std_20)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(cpp_utils_${name} ${_scope} -fno-exceptions -fno-rtti)
+  endif()
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_include_directories(cpp_utils_${name} ${_scope}
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

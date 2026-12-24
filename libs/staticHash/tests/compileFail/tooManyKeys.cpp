@@ -12,4 +12,4 @@ constexpr auto makeEntries() noexcept
 }
 
 inline constexpr auto entries = makeEntries();
-inline constexpr auto map = yautils::staticHash::makeMap<entries>();
+inline constexpr auto map = yautils::makeMap<entries>();

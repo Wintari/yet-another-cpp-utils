@@ -8,4 +8,4 @@ struct Body : Base
     int value;
 };
 
-static_assert(yautils::reflect::fieldsCount<Body>() == 1);
+static_assert(yautils::fieldsCount<Body>() == 1);

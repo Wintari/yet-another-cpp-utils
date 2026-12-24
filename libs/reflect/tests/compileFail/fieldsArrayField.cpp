@@ -9,6 +9,6 @@ struct Body
 int main()
 {
     Body body {};
-    auto view = yautils::reflect::fields(body);
+    auto view = yautils::fields(body);
     static_cast<void>(view);
 }
