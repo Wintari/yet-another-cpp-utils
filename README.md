@@ -32,8 +32,9 @@ libs/expected/                  # expected: include/yautils/expected.hpp
 libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-генератор полевых overloads
 libs/staticHash/                # staticHash: include/yautils/staticHash.hpp
 libs/README.md                  # как добавить под-библиотеку
-openspec/config.yaml            # указатель на store yet-another-cpp-utils в ../spec
 ```
+
+В code-репозитории нет `openspec/`, спек и changes: работа с ИИ и OpenSpec ведётся из контейнера проекта `projects/yet-another-cpp-utils/`, где лежат `AGENTS.md` и `spec/`. Команды OpenSpec запускай с `--store yet-another-cpp-utils`.
 
 ## Как добавить библиотеку
 
@@ -54,7 +55,7 @@ ctest --test-dir build --output-on-failure
 clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash.hpp libs\staticHash\tests\staticHashTests.cpp tests\installConsumer\main.cpp
 clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp
 python runCppcheck.py --build-dir build
-openspec validate --all
+openspec validate --all --store yet-another-cpp-utils
 ```
 
 `runCppcheck.py` требует `cppcheck` (2.23.0) в PATH. Для `python runCppcheck.py` из PowerShell добавь `C:\Program Files\Cppcheck`, если его ещё нет в PATH.
