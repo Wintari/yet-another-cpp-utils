@@ -89,7 +89,7 @@ consteval auto makeLongChainEntries() noexcept
     auto*                                                   next = entries.begin();
     for (std::uint64_t candidate = 1; next != entries.end(); ++candidate)
     {
-        const auto homeSlot = (candidate * yautils::staticHashDetail::swissMix) >> 55U;
+        const auto homeSlot = (candidate * yautils::staticHashDetail::defaultMultiplier) >> 55U;
         if (homeSlot == 0)
         {
             *next = {candidate, (candidate * 2U) + 1U};
@@ -99,7 +99,7 @@ consteval auto makeLongChainEntries() noexcept
     return entries;
 }
 
-consteval auto makeZeroSwissEntries() noexcept
+consteval auto makeZeroFallbackEntries() noexcept
 {
     auto entries    = makeRandomEntries<64>(1000);
     entries.front() = {0U, 1U};
@@ -130,7 +130,7 @@ inline constexpr std::array emptySlotZeroEntries {
     std::pair {4U, 40U},
 };
 inline constexpr auto emptySlotZeroMap = yautils::makeMap<emptySlotZeroEntries>();
-static_assert(yautils::staticHashDetail::buildPlan<emptySlotZeroEntries>().isPerfect);
+static_assert(yautils::staticHashDetail::buildPlan<emptySlotZeroEntries>().maxProbe == 1);
 static_assert(emptySlotZeroMap.find(0U) == nullptr);
 static_assert(emptySlotZeroMap.find(4U) != nullptr and *emptySlotZeroMap.find(4U) == 40U);
 
@@ -164,7 +164,7 @@ inline constexpr std::array zeroPhfEntries {
     std::pair {2U, 22U },
 };
 inline constexpr auto zeroPhfMap = yautils::makeMap<zeroPhfEntries>();
-static_assert(yautils::staticHashDetail::buildPlan<zeroPhfEntries>().isPerfect);
+static_assert(yautils::staticHashDetail::buildPlan<zeroPhfEntries>().maxProbe == 1);
 static_assert(zeroPhfMap.find(0U) != nullptr and *zeroPhfMap.find(0U) == 100U);
 static_assert(zeroPhfMap.find(3U) == nullptr);
 
@@ -201,27 +201,28 @@ static_assert(payloadMap.find(2) == nullptr);
 
 static_assert(payloadMap.find(1) == yautils::makeMap<payloadEntries>().find(1));
 static_assert(yautils::maxKeys == 1024);
-static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 65>::slotsCount == 512);
-static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 65>::hashShift == 55);
-static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 65>::home(std::uint64_t {1} << 55U, 1U) == 1);
-static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 65>::next(511) == 0);
+static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 512>::slotsCount == 512);
+static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 512>::hashShift == 55);
+static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 512>::home(std::uint64_t {1} << 55U, 1U) == 1);
+static_assert(yautils::staticHashDetail::TableLayout<std::uint64_t, 512>::next(511) == 0);
 
-static_assert(yautils::staticHashDetail::attemptBudget(2) == 16384U);
-static_assert(yautils::staticHashDetail::attemptBudget(4) == 8192U);
-static_assert(yautils::staticHashDetail::attemptBudget(8) == 8192U);
-static_assert(yautils::staticHashDetail::attemptBudget(16) == 4096U);
-static_assert(yautils::staticHashDetail::attemptBudget(32) == 2048U);
-static_assert(yautils::staticHashDetail::attemptBudget(64) == 1024U);
-static_assert(yautils::staticHashDetail::attemptBudget(128) == 512U);
-static_assert(yautils::staticHashDetail::attemptBudget(256) == 256U);
-static_assert(yautils::staticHashDetail::attemptBudget(512) == 128U);
-static_assert(yautils::staticHashDetail::attemptBudget(1024) == 64U);
+static_assert(yautils::staticHashDetail::attemptBudget(2) == 15565U);
+static_assert(yautils::staticHashDetail::attemptBudget(4) == 7782U);
+static_assert(yautils::staticHashDetail::attemptBudget(8) == 7782U);
+static_assert(yautils::staticHashDetail::attemptBudget(16) == 3891U);
+static_assert(yautils::staticHashDetail::attemptBudget(32) == 1946U);
+static_assert(yautils::staticHashDetail::attemptBudget(64) == 973U);
+static_assert(yautils::staticHashDetail::attemptBudget(128) == 486U);
+static_assert(yautils::staticHashDetail::attemptBudget(256) == 243U);
+static_assert(yautils::staticHashDetail::attemptBudget(512) == 122U);
+static_assert(yautils::staticHashDetail::attemptBudget(1024) == 61U);
 
 inline constexpr auto phf8Entries = makeRandomEntries<8>(2);
 inline constexpr auto phf8Map     = yautils::makeMap<phf8Entries>();
 static_assert(containsEveryEntry(phf8Entries, phf8Map));
 static_assert(phf8Map.find(firstAbsentKey(phf8Entries)) == nullptr);
-static_assert(yautils::staticHashDetail::buildPlan<phf8Entries>().isPerfect);
+static_assert(yautils::staticHashDetail::buildPlan<phf8Entries>().maxProbe == 1);
+static_assert(yautils::staticHashDetail::buildPlan<phf8Entries>().slotsCount == 8);
 
 inline constexpr auto phfEntries = makeSequentialEntries<64>();
 inline constexpr auto phfMap     = yautils::makeMap<phfEntries>();
@@ -230,42 +231,62 @@ static_assert(noexcept(yautils::makeMap<phfEntries>()));
 static_assert(phfMap.find(firstAbsentKey(phfEntries)) == nullptr);
 static_assert(noexcept(phfMap.find(0U)));
 static_assert(phfMap.find(0U) == nullptr);
-static_assert(yautils::staticHashDetail::buildPlan<phfEntries>().isPerfect);
+static_assert(yautils::staticHashDetail::buildPlan<phfEntries>().maxProbe == 1);
+static_assert(yautils::staticHashDetail::buildPlan<phfEntries>().slotsCount == 64);
 
 inline constexpr auto fallbackEntries = makeRandomEntries<64>(1000);
 inline constexpr auto fallbackMap     = yautils::makeMap<fallbackEntries>();
 static_assert(containsEveryEntry(fallbackEntries, fallbackMap));
 static_assert(fallbackMap.find(firstAbsentKey(fallbackEntries)) == nullptr);
-static_assert(not yautils::staticHashDetail::buildPlan<fallbackEntries>().isPerfect);
+static_assert(yautils::staticHashDetail::buildPlan<fallbackEntries>().maxProbe == 2);
+static_assert(yautils::staticHashDetail::buildPlan<fallbackEntries>().slotsCount == 256);
+// Among the maxProbe=2 candidates this tie-break chooses the lower-average layout.
+static_assert(yautils::staticHashDetail::buildPlan<fallbackEntries>().hashMultiplier == 10187393549020274685ULL);
 
 inline constexpr auto entries65 = makeRandomEntries<65>(0);
 inline constexpr auto map65     = yautils::makeMap<entries65>();
 static_assert(containsEveryEntry(entries65, map65));
 static_assert(map65.find(firstAbsentKey(entries65)) == nullptr);
 static_assert(map65.find(0U) == nullptr);
+static_assert(yautils::staticHashDetail::buildPlan<entries65>().maxProbe == 1);
+static_assert(yautils::staticHashDetail::buildPlan<entries65>().slotsCount == 512);
 
-inline constexpr auto zeroSwissEntries = makeZeroSwissEntries();
-inline constexpr auto zeroSwissMap     = yautils::makeMap<zeroSwissEntries>();
-static_assert(zeroSwissMap.find(0U) != nullptr and *zeroSwissMap.find(0U) == 1U);
-static_assert(zeroSwissMap.find(firstAbsentKey(zeroSwissEntries)) == nullptr);
-static_assert(not yautils::staticHashDetail::buildPlan<zeroSwissEntries>().isPerfect);
+inline constexpr auto zeroFallbackEntries = makeZeroFallbackEntries();
+inline constexpr auto zeroFallbackMap     = yautils::makeMap<zeroFallbackEntries>();
+static_assert(zeroFallbackMap.find(0U) != nullptr and *zeroFallbackMap.find(0U) == 1U);
+static_assert(zeroFallbackMap.find(firstAbsentKey(zeroFallbackEntries)) == nullptr);
+static_assert(yautils::staticHashDetail::buildPlan<zeroFallbackEntries>().maxProbe == 2);
+static_assert(yautils::staticHashDetail::buildPlan<zeroFallbackEntries>().slotsCount == 256);
 
 inline constexpr auto entries1024 = makeRandomEntries<1024>(0);
 inline constexpr auto map1024     = yautils::makeMap<entries1024>();
 static_assert(containsEveryEntry(entries1024, map1024));
 static_assert(map1024.find(firstAbsentKey(entries1024)) == nullptr);
+static_assert(yautils::staticHashDetail::buildPlan<entries1024>().maxProbe == 4);
+
+inline constexpr auto entries256 = makeRandomEntries<256>(0);
+inline constexpr auto map256     = yautils::makeMap<entries256>();
+static_assert(containsEveryEntry(entries256, map256));
+static_assert(map256.find(firstAbsentKey(entries256)) == nullptr);
+static_assert(yautils::staticHashDetail::buildPlan<entries256>().maxProbe == 3);
+
+inline constexpr auto shrink2BEntries = makeRandomEntries<64>(4706);
+inline constexpr auto shrink2BMap     = yautils::makeMap<shrink2BEntries>();
+static_assert(containsEveryEntry(shrink2BEntries, shrink2BMap));
+static_assert(yautils::staticHashDetail::buildPlan<shrink2BEntries>().maxProbe == 1);
+static_assert(yautils::staticHashDetail::buildPlan<shrink2BEntries>().slotsCount == 128);
 inline constexpr auto longChainEntries = makeLongChainEntries();
 inline constexpr auto longChainPlan    = yautils::staticHashDetail::BuildPlan {
-    .isPerfect      = false,
-    .hashMultiplier = yautils::staticHashDetail::swissMix,
+    .hashMultiplier = yautils::staticHashDetail::defaultMultiplier,
+    .slotsCount     = 512,
+    .maxProbe       = 65,
 };
 inline constexpr auto longChainMap =
-    yautils::staticHashDetail::PointerSwissMap<std::remove_cvref_t<decltype(longChainEntries)>, longChainPlan> {
-        longChainEntries};
+    yautils::staticHashDetail::Map<std::remove_cvref_t<decltype(longChainEntries)>, longChainPlan> {longChainEntries};
 static_assert(longChainEntries.front().first == 233U and longChainEntries.back().first == 32838U);
 static_assert(containsEveryEntry(longChainEntries, longChainMap));
 static_assert(longChainMap.find(firstAbsentKey(longChainEntries)) == nullptr);
-static_assert(longChainMap.find(33448U) == nullptr);  // same Swiss home slot as the 65-key chain, but not present
+static_assert(longChainMap.find(33448U) == nullptr);  // same home slot as the 65-key chain, but not present
 
 static_assert(not std::is_copy_constructible_v<decltype(emptyMap)> and
               not std::is_move_constructible_v<decltype(emptyMap)>);
@@ -286,16 +307,15 @@ void testRuntime()
     check(zeroSingletonMap.find(0U) != nullptr and *zeroSingletonMap.find(0U) == 100U,
           "the singleton table supports key 0");
     check(zeroPhfMap.find(0U) != nullptr and *zeroPhfMap.find(0U) == 100U, "the PHF table supports key 0");
-    check(zeroSwissMap.find(0U) != nullptr and *zeroSwissMap.find(0U) == 1U, "the Swiss table supports key 0");
+    check(zeroFallbackMap.find(0U) != nullptr and *zeroFallbackMap.find(0U) == 1U, "the bounded table supports key 0");
     check(phfMap.find(phfEntries.front().first) != nullptr, "the PHF path returns a stored value");
     check(phf8Map.find(phf8Entries.front().first) != nullptr, "PHF succeeds with a valid capacity");
     check(phfMap.find(firstAbsentKey(phfEntries)) == nullptr, "the PHF path rejects an absent key");
-    check(fallbackMap.find(fallbackEntries.front().first) != nullptr, "the Swiss path returns a stored value");
-    check(map1024.find(entries1024.back().first) != nullptr, "the 1024-key Swiss table returns a stored value");
-    check(map1024.find(firstAbsentKey(entries1024)) == nullptr, "the 1024-key Swiss table rejects an absent key");
+    check(fallbackMap.find(fallbackEntries.front().first) != nullptr, "the fallback path returns a stored value");
+    check(map1024.find(entries1024.back().first) != nullptr, "the 1024-key table returns a stored value");
+    check(map1024.find(firstAbsentKey(entries1024)) == nullptr, "the 1024-key table rejects an absent key");
     check(payloadMap.find(9) != nullptr and payloadMap.find(9)->second == 5, "custom value types are returned intact");
-    check(longChainMap.find(longChainEntries.back().first) != nullptr,
-          "the long-chain Swiss table returns a stored value");
+    check(longChainMap.find(longChainEntries.back().first) != nullptr, "the long-chain table returns a stored value");
 }
 }  // namespace
 

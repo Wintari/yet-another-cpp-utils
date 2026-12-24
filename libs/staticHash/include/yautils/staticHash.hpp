@@ -116,11 +116,10 @@ consteval bool validateEntries() noexcept
     }
 }
 
-template <class KeyT, std::size_t entryCount>
+template <class KeyT, std::size_t slotsCountValue>
 struct TableLayout
 {
-    static constexpr std::size_t slotsCount = 4 * std::bit_ceil(entryCount);
-    static_assert(slotsCount > entryCount);
+    static constexpr std::size_t slotsCount = slotsCountValue;
     static_assert(std::has_single_bit(slotsCount));
 
     static constexpr unsigned hashShift =
@@ -134,33 +133,50 @@ struct TableLayout
     [[nodiscard]] static constexpr std::size_t next(std::size_t slot) noexcept { return (slot + 1) & (slotsCount - 1); }
 };
 
-constexpr std::uint64_t swissMix = 0x9e3779b97f4a7c15ULL;
+constexpr std::uint64_t defaultMultiplier = 0x9e3779b97f4a7c15ULL;
 
 struct BuildPlan
 {
-    bool          isPerfect {};
     std::uint64_t hashMultiplier {};
+    std::size_t   slotsCount {};
+    std::uint16_t maxProbe {};
 };
 
-// Calibrated to Clang's default 1048576 constexpr steps for 4 * bit_ceil(N) slots.
+// Calibrated to Clang's default 1048576 constexpr steps.
 // Precondition: 2 <= entryCount <= maxKeys; makeMap validates it before calling.
 consteval std::uint32_t attemptBudget(std::size_t entryCount) noexcept
 {
     constexpr std::array<std::uint32_t, 10> budgets {
-        16384,
-        8192,
-        8192,
-        4096,
-        2048,
-        1024,
-        512,
-        256,
-        128,
-        64,
+        15565,
+        7782,
+        7782,
+        3891,
+        1946,
+        973,
+        486,
+        243,
+        122,
+        61,
     };
     const auto  index       = std::countr_zero(std::bit_ceil(entryCount));
     const auto* budgetTable = budgets.data();
     return budgetTable[static_cast<std::size_t>(index - 1)];
+}
+
+template <class LayoutT, auto entries>
+consteval bool isPerfectLayout(std::uint64_t hashMultiplier) noexcept
+{
+    std::array<std::uint8_t, LayoutT::slotsCount> used {};
+    for (const auto& entry : entries)
+    {
+        const auto index = LayoutT::home(entry.first, hashMultiplier);
+        if (used.data()[index] != 0)
+        {
+            return false;
+        }
+        used.data()[index] = 1;
+    }
+    return true;
 }
 
 template <auto entries>
@@ -169,41 +185,85 @@ consteval BuildPlan buildPlan() noexcept
     using EntriesT = std::remove_cvref_t<decltype(entries)>;
     using Traits   = EntryArrayTraits<EntriesT>;
     using KeyT     = Traits::KeyType;
-    using Layout   = TableLayout<KeyT, Traits::entryCount>;
 
-    constexpr auto budget = attemptBudget(Traits::entryCount);
-
-    std::size_t   bestProbes     = std::numeric_limits<std::size_t>::max();
-    std::uint64_t bestMultiplier = swissMix;
+    constexpr auto baseSlots       = std::bit_ceil(Traits::entryCount);
+    using FourLayout               = TableLayout<KeyT, 4 * baseSlots>;
+    using TwoLayout                = TableLayout<KeyT, 2 * baseSlots>;
+    using OneLayout                = TableLayout<KeyT, baseSlots>;
+    constexpr auto budget          = attemptBudget(Traits::entryCount);
+    std::uint64_t  bestMultiplier  = defaultMultiplier;
+    std::size_t    bestSlotsCount  = FourLayout::slotsCount;
+    std::uint16_t  bestMaxProbe    = std::numeric_limits<std::uint16_t>::max();
+    std::size_t    bestTotalProbes = std::numeric_limits<std::size_t>::max();
 
     for (std::uint32_t attempt = 1; attempt <= budget; ++attempt)
     {
         const auto multiplier = splitMix64((static_cast<std::uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL) + 77U) | 1U;
-        std::array<std::uint8_t, Layout::slotsCount> used {};
-        std::size_t                                  totalProbes = 0;
-        for (const auto& entry : entries)
+        if (bestMaxProbe != 1)
         {
-            auto        index  = Layout::home(entry.first, multiplier);
-            std::size_t probes = 1;
-            while (used.data()[index] != 0)
+            std::array<std::uint8_t, FourLayout::slotsCount> used {};
+            std::uint16_t                                    candidateMaxProbe    = 0;
+            std::size_t                                      candidateTotalProbes = 0;
+            bool                                             pruned               = false;
+            for (const auto& entry : entries)
             {
-                index = Layout::next(index);
-                ++probes;
+                auto          index  = FourLayout::home(entry.first, multiplier);
+                std::uint16_t probes = 1;
+                while (used.data()[index] != 0)
+                {
+                    index = FourLayout::next(index);
+                    ++probes;
+                    if (probes > bestMaxProbe)
+                    {
+                        pruned = true;
+                        break;
+                    }
+                }
+                if (pruned)
+                {
+                    break;
+                }
+                used.data()[index]    = 1;
+                candidateTotalProbes += probes;
+                // std::max would push the N=1024 search past Clang's default constexpr step limit.
+                // NOLINTNEXTLINE(readability-use-std-min-max)
+                if (probes > candidateMaxProbe)
+                {
+                    candidateMaxProbe = probes;
+                }
+                if (candidateMaxProbe == bestMaxProbe and candidateTotalProbes >= bestTotalProbes)
+                {
+                    pruned = true;
+                    break;
+                }
             }
-            used.data()[index]  = 1;
-            totalProbes        += probes;
+            if (pruned)
+            {
+                continue;
+            }
+            if (candidateMaxProbe < bestMaxProbe or candidateTotalProbes < bestTotalProbes)
+            {
+                bestMaxProbe    = candidateMaxProbe;
+                bestMultiplier  = multiplier;
+                bestSlotsCount  = FourLayout::slotsCount;
+                bestTotalProbes = candidateTotalProbes;
+            }
         }
-        if (totalProbes == Traits::entryCount)
+        if (bestMaxProbe == 1)
         {
-            return BuildPlan {.isPerfect = true, .hashMultiplier = multiplier};
-        }
-        if (totalProbes < bestProbes)
-        {
-            bestProbes     = totalProbes;
-            bestMultiplier = multiplier;
+            if (isPerfectLayout<TwoLayout, entries>(multiplier))
+            {
+                bestMultiplier = multiplier;
+                bestSlotsCount = TwoLayout::slotsCount;
+                if (isPerfectLayout<OneLayout, entries>(multiplier))
+                {
+                    bestSlotsCount = OneLayout::slotsCount;
+                    break;
+                }
+            }
         }
     }
-    return BuildPlan {.isPerfect = false, .hashMultiplier = bestMultiplier};
+    return BuildPlan {.hashMultiplier = bestMultiplier, .slotsCount = bestSlotsCount, .maxProbe = bestMaxProbe};
 }
 
 struct NonCopyableTable
@@ -243,12 +303,16 @@ private:
 };
 
 template <class EntriesT, BuildPlan plan>
-class PointerSwissMap : public NonCopyableTable
+class Map : public NonCopyableTable
 {
     using Traits = EntryArrayTraits<EntriesT>;
     using KeyT   = Traits::KeyType;
     using ValueT = Traits::ValueType;
-    using Layout = TableLayout<KeyT, Traits::entryCount>;
+    using Layout = TableLayout<KeyT, plan.slotsCount>;
+
+    static_assert(plan.maxProbe > 0);
+    static_assert(plan.maxProbe == 1 or Layout::slotsCount > Traits::entryCount);
+    static_assert(plan.maxProbe != 1 or Layout::slotsCount >= Traits::entryCount);
 
     struct Slot
     {
@@ -259,13 +323,13 @@ class PointerSwissMap : public NonCopyableTable
     alignas(64) std::array<Slot, Layout::slotsCount> slots {};
 
 public:
-    explicit constexpr PointerSwissMap(const EntriesT& entries) noexcept
+    explicit constexpr Map(const EntriesT& entries) noexcept
     {
         auto* data = slots.data();
         for (const auto& entry : entries)
         {
             auto index = Layout::home(entry.first, plan.hashMultiplier);
-            if constexpr (not plan.isPerfect)
+            if constexpr (plan.maxProbe != 1)
             {
                 while (data[index].value != nullptr)
                 {
@@ -280,10 +344,23 @@ public:
     [[nodiscard]] constexpr const ValueT* find(KeyT key) const noexcept
     {
         auto index = Layout::home(key, plan.hashMultiplier);
-        if constexpr (plan.isPerfect)
+        if constexpr (plan.maxProbe == 1)
         {
             const auto& slot = slots.data()[index];
             return slot.key == key ? slot.value : nullptr;
+        }
+        else if constexpr (plan.maxProbe <= 4)
+        {
+            for (std::uint16_t probe = 0; probe < plan.maxProbe; ++probe)
+            {
+                const auto& slot = slots.data()[index];
+                if (slot.key == key)
+                {
+                    return slot.value;
+                }
+                index = Layout::next(index);
+            }
+            return nullptr;
         }
         else
         {
@@ -321,7 +398,7 @@ template <class EntriesT, BuildPlan plan>
     }
     else
     {
-        return PointerSwissMap<EntriesT, plan> {entries};
+        return Map<EntriesT, plan> {entries};
     }
 }
 }  // namespace staticHashDetail
