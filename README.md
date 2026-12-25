@@ -15,7 +15,7 @@
 - [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::staticHash::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded lookup; максимум — `yautils::staticHash::maxKeys` (1024).
 - [`libs/intrusiveContainers`](libs/intrusiveContainers/README.md) — интрузивный односвязный список `yautils::intrusive::List`, а также `Stack` и `Queue` поверх него: ссылки хранятся в самих элементах, контейнеры не владеют элементами и не выделяют память.
 - [`libs/intrusivePtr`](libs/intrusivePtr/README.md) — `yautils::intrusive::Ptr<ValueT>`, атомарный CRTP-счётчик `RefCounted<DerivedT>` и `make<ValueT>(...)`: владение без control block и отдельных аллокаций.
-- [`libs/allocators`](libs/allocators/README.md) — `yautils::allocators::BlockAllocator<...>` с явным выравниванием и LIFO-повтором, нетемплейная bump-arena, concept `BlockSource` и `makeArena`.
+- [`libs/allocators`](libs/allocators/README.md) — `yautils::allocators::BlockAllocator<...>` с явным выравниванием и LIFO-повтором, нетемплейная bump-arena с `reset`, `create`/`createArray`, concept `BlockSource` и `makeArena`.
 
 ## Процесс
 

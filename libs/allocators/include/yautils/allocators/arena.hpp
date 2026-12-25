@@ -6,7 +6,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <limits>
 #include <new>
+#include <type_traits>
 #include <utility>
 
 #include "yautils/allocators/blockSource.hpp"
@@ -46,6 +48,42 @@ public:
     ~Arena() noexcept = default;
 
     [[nodiscard]] std::byte* allocate(std::size_t size, std::size_t alignment = alignof(std::max_align_t)) noexcept;
+
+    void reset() noexcept;
+
+    template <typename ValueT, typename... ArgumentsT>
+    requires std::is_object_v<ValueT> and (not std::is_array_v<ValueT>) and
+             std::is_nothrow_constructible_v<ValueT, ArgumentsT...>
+    [[nodiscard]] ValueT* create(ArgumentsT&&... arguments) noexcept
+    {
+        auto* storage = allocate(sizeof(ValueT), alignof(ValueT));
+        if (storage == nullptr)
+        {
+            return nullptr;
+        }
+        return ::new(static_cast<void*>(storage)) ValueT(std::forward<ArgumentsT>(arguments)...);
+    }
+
+    template <typename ValueT>
+    requires std::is_object_v<ValueT> and (not std::is_array_v<ValueT>) and
+             std::is_nothrow_default_constructible_v<ValueT>
+    [[nodiscard]] ValueT* createArray(std::size_t count) noexcept
+    {
+        if (count == 0 or count > std::numeric_limits<std::size_t>::max() / sizeof(ValueT))
+        {
+            return nullptr;
+        }
+
+        auto* storage = allocate(count * sizeof(ValueT), alignof(ValueT));
+        if (storage == nullptr)
+        {
+            return nullptr;
+        }
+
+        // Non-allocating placement array new creates one real ValueT[count] object;
+        // CWG 2382 excludes array allocation overhead for this placement overload.
+        return ::new(static_cast<void*>(storage)) ValueT[count]();
+    }
 
     void addRef() const noexcept;
     void release() const noexcept;
@@ -210,6 +248,18 @@ inline std::byte* Arena::allocate(std::size_t size, std::size_t alignment) noexc
         return result;
     }
     return growAndAllocate(size, alignment);
+}
+
+inline void Arena::reset() noexcept
+{
+    while (blocks.size() > 1)
+    {
+        auto* blockHeader = blocks.popFront();
+        sourceOperations.releaseBlock(sourceOperations.context, blockHeader);
+    }
+
+    cursor = reinterpret_cast<std::byte*>(this) + sizeof(Arena);
+    end    = reinterpret_cast<std::byte*>(blocks.back()) + blockSizeValue;
 }
 
 inline std::byte* Arena::growAndAllocate(std::size_t size, std::size_t alignment) noexcept

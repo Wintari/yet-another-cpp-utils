@@ -5,10 +5,12 @@
 #include "testSupport.hpp"
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <limits>
 #include <new>
 #include <string_view>
 #include <type_traits>
@@ -135,6 +137,39 @@ bool returnsEveryBlockOnce(const RecordingSource& source) noexcept
     return true;
 }
 
+bool returnsEveryNonHomeBlockOnce(const RecordingSource& source) noexcept
+{
+    if (source.acquiredCount == 0)
+    {
+        return source.releaseCalls == 0 and source.releasedCount == 0;
+    }
+    const std::size_t expectedReleases = source.acquiredCount - 1;
+    if (source.releaseCalls != expectedReleases or source.releasedCount != expectedReleases)
+    {
+        return false;
+    }
+    for (std::size_t index = 1; index < source.acquiredCount; ++index)
+    {
+        std::size_t matches = 0;
+        for (std::size_t releasedIndex = 0; releasedIndex < source.releasedCount; ++releasedIndex)
+        {
+            matches += arrayAt(source.released, releasedIndex) == arrayAt(source.acquired, index) ? 1U : 0U;
+        }
+        if (matches != 1)
+        {
+            return false;
+        }
+    }
+    for (std::size_t releasedIndex = 0; releasedIndex < source.releasedCount; ++releasedIndex)
+    {
+        if (arrayAt(source.released, releasedIndex) == arrayAt(source.acquired, 0))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 struct NonTrivialObject
 {
     static inline int destroyed = 0;
@@ -147,6 +182,58 @@ struct NonTrivialObject
     NonTrivialObject& operator=(NonTrivialObject&&)      = delete;
     ~NonTrivialObject() noexcept { ++destroyed; }
 };
+
+struct alignas(32) CreatedObject
+{
+    static inline int constructed = 0;
+    static inline int destroyed   = 0;
+
+    int firstValue  = 0;
+    int secondValue = 0;
+
+    CreatedObject() noexcept { ++constructed; }
+
+    CreatedObject(int first, int second) noexcept : firstValue(first), secondValue(second) { ++constructed; }
+
+    CreatedObject(const CreatedObject&)            = delete;
+    CreatedObject& operator=(const CreatedObject&) = delete;
+    CreatedObject(CreatedObject&&)                 = delete;
+    CreatedObject& operator=(CreatedObject&&)      = delete;
+
+    ~CreatedObject() noexcept { ++destroyed; }
+};
+
+struct PlainAggregate
+{
+    int firstValue;
+    int secondValue;
+};
+
+struct ThrowingArenaObject
+{
+    int value;
+
+    ThrowingArenaObject() noexcept(false) : value(0) {}
+    explicit ThrowingArenaObject(int initial) noexcept(false) : value(initial) {}
+};
+
+template <typename ValueT, typename... ArgumentsT>
+concept ArenaCanCreate =
+    requires(Arena& arena, ArgumentsT&&... arguments) { arena.create<ValueT>(std::forward<ArgumentsT>(arguments)...); };
+
+template <typename ValueT>
+concept ArenaCanCreateArray = requires(Arena& arena, std::size_t count) { arena.createArray<ValueT>(count); };
+
+static_assert(ArenaCanCreate<CreatedObject, int, int>);
+static_assert(ArenaCanCreateArray<CreatedObject>);
+static_assert(not ArenaCanCreate<ThrowingArenaObject>);
+static_assert(not ArenaCanCreate<ThrowingArenaObject, int>);
+static_assert(not ArenaCanCreateArray<ThrowingArenaObject>);
+static_assert(not ArenaCanCreate<int[3]>);
+static_assert(not ArenaCanCreateArray<int[3]>);
+static_assert(noexcept(std::declval<Arena&>().reset()));
+static_assert(noexcept(std::declval<Arena&>().create<CreatedObject>(1, 2)));
+static_assert(noexcept(std::declval<Arena&>().createArray<CreatedObject>(2)));
 
 void testArenaCreationAndGeometry()
 {
@@ -633,11 +720,310 @@ void testArenaDoesNotRunUserDestructors()
         auto* object = ::new(static_cast<void*>(storage)) NonTrivialObject();
         check(object->value == 17 and NonTrivialObject::destroyed == 0,
               "placement construction in arena storage succeeds");
+        object->~NonTrivialObject();
+        check(NonTrivialObject::destroyed == 1, "caller ends the placed object lifetime explicitly");
+        arena->reset();
+        check(NonTrivialObject::destroyed == 1, "arena reset does not invoke the destructor again");
         arena.reset();
-        check(NonTrivialObject::destroyed == 0, "arena destruction does not call user object destructors");
+        check(NonTrivialObject::destroyed == 1, "arena destruction does not invoke the destructor again");
     }
 }
 
+void testArenaReset()
+{
+    allocationProbe::reset();
+    RecordingSource source(1024, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "reset test arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* first = arena->allocate(1, 1);
+        check(first != nullptr, "reset setup allocation succeeds");
+        if (first == nullptr)
+        {
+            return;
+        }
+        const auto* homeBlock = arrayAt(source.acquired, 0);
+        check(pointerInBlock(first, homeBlock, 1024), "reset setup starts in the home block");
+
+        arena->reset();
+        check(source.releaseCalls == 0, "reset without growth does not call the source");
+        check(source.allocateCalls == 1, "reset without growth does not request a block");
+        auto* afterSimpleReset = arena->allocate(1, 1);
+        check(afterSimpleReset == first, "reset rewinds the bump to the post-Arena position");
+
+        const std::size_t offset0    = offsetInBlock(homeBlock, afterSimpleReset);
+        const std::size_t request1   = 1024 - offset0;
+        auto*             firstGrown = arena->allocate(request1, 1);
+        check(firstGrown != nullptr and source.acquiredCount == 2, "reset setup grows once");
+        if (firstGrown == nullptr or source.acquiredCount != 2)
+        {
+            return;
+        }
+
+        const std::size_t remaining1  = 1024 - offsetInBlock(arrayAt(source.acquired, 1), firstGrown) - request1;
+        auto*             secondGrown = arena->allocate(remaining1 + 1, 1);
+        check(secondGrown != nullptr and source.acquiredCount == 3, "reset setup grows twice");
+        if (secondGrown == nullptr or source.acquiredCount != 3)
+        {
+            return;
+        }
+
+        const std::size_t allocateCallsBeforeReset = source.allocateCalls;
+        arena->reset();
+        check(source.releaseCalls == source.acquiredCount - 1, "reset returns every non-home block");
+        check(returnsEveryNonHomeBlockOnce(source), "reset returns exactly the non-home blocks once");
+        check(source.allocateCalls == allocateCallsBeforeReset, "reset does not request a block");
+        check(source.blockSizeCalls == 1 and source.blockAlignmentCalls == 1, "reset rereads no geometry");
+
+        auto* afterReset = arena->allocate(1, 1);
+        check(afterReset == first, "reset restores the home bump position");
+        check(source.acquiredCount == 3, "reset keeps only the existing home block");
+
+        Ptr<Arena> copy = arena;
+        arena.reset();
+        check(static_cast<bool>(copy), "reset does not change the arena reference count");
+        check(source.releaseCalls == source.acquiredCount - 1,
+              "dropping one owner after reset does not release the home block");
+        auto* afterCopy = copy->allocate(1, 1);
+        check(afterCopy == first + 1, "a remaining owner observes the same bump position");
+
+        copy->reset();
+        check(source.releaseCalls == source.acquiredCount - 1, "repeated reset releases no block twice");
+        check(source.allocateCalls == allocateCallsBeforeReset, "repeated reset does not allocate");
+        auto* afterSecondReset = copy->allocate(1, 1);
+        check(afterSecondReset == first, "second reset restores the bump position again");
+
+        copy.reset();
+        check(returnsEveryBlockOnce(source), "final release after reset returns all blocks exactly once");
+    }
+
+    check(returnsEveryBlockOnce(source), "final release after reset returns all blocks exactly once");
+}
+
+void testArenaResetThenGrowAgain()
+{
+    allocationProbe::reset();
+    RecordingSource source(1024, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "reset-regrow arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* initial = arena->allocate(1, 1);
+        check(initial != nullptr, "reset-regrow setup allocation succeeds");
+        if (initial == nullptr)
+        {
+            return;
+        }
+        const std::size_t offset0    = offsetInBlock(arrayAt(source.acquired, 0), initial);
+        const std::size_t request1   = 1024 - offset0;
+        auto*             firstGrown = arena->allocate(request1, 1);
+        check(firstGrown != nullptr and source.acquiredCount == 2, "reset-regrow setup grows once");
+        if (firstGrown == nullptr or source.acquiredCount != 2)
+        {
+            return;
+        }
+
+        arena->reset();
+        check(source.releaseCalls == 1, "first reset releases the only non-home block");
+        auto* afterReset = arena->allocate(1, 1);
+        check(afterReset == initial, "reset-regrow allocation restarts from the home position");
+        auto* grownAgain = arena->allocate(request1, 1);
+        check(grownAgain != nullptr, "allocation grows again after reset");
+        if (grownAgain == nullptr)
+        {
+            return;
+        }
+
+        arena->reset();
+        check(source.releaseCalls == 2, "second reset releases the reacquired non-home block");
+    }
+
+    check(returnsEveryBlockOnce(source), "final release after regrowth returns all blocks exactly once");
+}
+
+void testArenaCreateObject()
+{
+    allocationProbe::reset();
+    CreatedObject::constructed = 0;
+    CreatedObject::destroyed   = 0;
+    RecordingSource source(1024, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "create test arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* object = arena->create<CreatedObject>(7, 9);
+        check(object != nullptr, "create constructs an object");
+        if (object == nullptr)
+        {
+            return;
+        }
+        check(object->firstValue == 7 and object->secondValue == 9, "create forwards constructor arguments");
+        check(CreatedObject::constructed == 1 and CreatedObject::destroyed == 0, "create constructs exactly once");
+        check(isAligned(object, alignof(CreatedObject)), "create returns properly aligned storage");
+        check(pointerInBlock(object, arrayAt(source.acquired, 0), 1024), "created object lies in arena storage");
+        check(source.allocateCalls == 1, "create stays on the hot path when storage is available");
+
+        const std::size_t used      = offsetInBlock(arrayAt(source.acquired, 0), object) + sizeof(CreatedObject);
+        const std::size_t remaining = 1024 - used;
+        if (remaining > 0)
+        {
+            check(arena->allocate(remaining, 1) != nullptr, "create failure setup can exhaust the home block");
+        }
+
+        source.failNextAllocation = true;
+        auto* failed              = arena->create<CreatedObject>(11, 13);
+        check(failed == nullptr, "create returns nullptr when storage is unavailable");
+        check(CreatedObject::constructed == 1, "failed create does not invoke a constructor");
+        check(source.acquiredCount == 1 and source.releaseCalls == 0, "failed create leaves arena intact");
+        check(not source.failNextAllocation, "failed create consumes the source allocation attempt");
+
+        auto* recovered = arena->create<CreatedObject>(21, 34);
+        check(recovered != nullptr, "create can retry after allocation failure");
+        if (recovered != nullptr)
+        {
+            check(recovered->firstValue == 21 and recovered->secondValue == 34, "retry constructs the object");
+        }
+        check(CreatedObject::constructed == 2, "the successful retry adds one constructor call");
+        check(source.acquiredCount == 2, "the retry grows the arena by one block");
+
+        object->~CreatedObject();
+        if (recovered != nullptr)
+        {
+            recovered->~CreatedObject();
+        }
+        check(CreatedObject::destroyed == 2, "caller explicitly destroys created objects");
+    }
+
+    check(returnsEveryBlockOnce(source), "final release returns all blocks after created objects");
+}
+
+void testArenaCreateArray()
+{
+    allocationProbe::reset();
+    CreatedObject::constructed = 0;
+    CreatedObject::destroyed   = 0;
+    RecordingSource source(1024, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "array test arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* marker = arena->allocate(1, 1);
+        check(marker != nullptr, "array setup allocation succeeds");
+        if (marker == nullptr)
+        {
+            return;
+        }
+
+        const std::size_t allocateCallsBeforeZero = source.allocateCalls;
+        check(arena->createArray<CreatedObject>(0) == nullptr, "createArray(0) returns nullptr");
+        check(source.allocateCalls == allocateCallsBeforeZero, "createArray(0) does not call the source");
+        auto* afterZero = arena->allocate(1, 1);
+        check(afterZero == marker + 1, "createArray(0) leaves the bump position unchanged");
+
+        const std::size_t allocateCallsBeforeOverflow = source.allocateCalls;
+        const auto        tooMany = (std::numeric_limits<std::size_t>::max() / sizeof(CreatedObject)) + 1;
+        check(arena->createArray<CreatedObject>(tooMany) == nullptr, "array size overflow returns nullptr");
+        check(source.allocateCalls == allocateCallsBeforeOverflow, "array size overflow does not call the source");
+        auto* afterOverflow = arena->allocate(1, 1);
+        check(afterOverflow == afterZero + 1, "array size overflow leaves the bump position unchanged");
+        check(CreatedObject::constructed == 0, "rejected arrays construct no elements");
+
+        auto* values = arena->createArray<CreatedObject>(3);
+        check(values != nullptr, "createArray constructs an array of objects");
+        if (values == nullptr)
+        {
+            return;
+        }
+        check(CreatedObject::constructed == 3 and CreatedObject::destroyed == 0,
+              "createArray constructs exactly count elements");
+        check(isAligned(values, alignof(CreatedObject)), "createArray returns properly aligned storage");
+        check(pointerInBlock(values, arrayAt(source.acquired, 0), 1024), "array lies in arena storage");
+        check(values[0].firstValue == 0 and values[1].firstValue == 0 and values[2].firstValue == 0,
+              "array elements are value-initialized");
+        check(reinterpret_cast<std::uintptr_t>(values + 1) - reinterpret_cast<std::uintptr_t>(values) ==
+                  sizeof(CreatedObject),
+              "array elements are contiguous");
+
+        const std::size_t used      = offsetInBlock(arrayAt(source.acquired, 0), values) + (3 * sizeof(CreatedObject));
+        const std::size_t remaining = 1024 - used;
+        if (remaining > 0)
+        {
+            check(arena->allocate(remaining, 1) != nullptr, "array failure setup can exhaust the home block");
+        }
+
+        source.failNextAllocation = true;
+        auto* failed              = arena->createArray<CreatedObject>(2);
+        check(failed == nullptr, "createArray returns nullptr when storage is unavailable");
+        check(CreatedObject::constructed == 3, "failed createArray constructs no elements");
+        check(source.acquiredCount == 1 and source.releaseCalls == 0, "failed createArray leaves arena intact");
+
+        auto* recovered = arena->createArray<CreatedObject>(2);
+        check(recovered != nullptr, "createArray can retry after allocation failure");
+        if (recovered != nullptr)
+        {
+            check(pointerInBlock(recovered, arrayAt(source.acquired, 1), 1024),
+                  "recovered array lies in the new block");
+        }
+        check(CreatedObject::constructed == 5, "recovered array adds exactly two constructions");
+
+        for (std::size_t index = 0; index < 3; ++index)
+        {
+            values[index].~CreatedObject();
+        }
+        if (recovered != nullptr)
+        {
+            for (std::size_t index = 0; index < 2; ++index)
+            {
+                recovered[index].~CreatedObject();
+            }
+        }
+        check(CreatedObject::destroyed == 5, "caller explicitly destroys created array elements");
+    }
+
+    check(returnsEveryBlockOnce(source), "final release returns all blocks after created arrays");
+}
+
+void testArenaCreateArrayValueInitializes()
+{
+    RecordingSource source(512, 64);
+    for (auto& block : source.storage)
+    {
+        block.fill(std::byte {0xA5});
+    }
+
+    Ptr<Arena> arena = makeArena(source);
+    check(static_cast<bool>(arena), "value-init array test arena is created");
+    if (not arena)
+    {
+        return;
+    }
+
+    auto* values = arena->createArray<PlainAggregate>(2);
+    check(values != nullptr, "aggregate array creation succeeds");
+    if (values != nullptr)
+    {
+        check(values[0].firstValue == 0 and values[0].secondValue == 0 and values[1].firstValue == 0 and
+                  values[1].secondValue == 0,
+              "createArray value-initializes a plain aggregate instead of leaving prior bytes");
+    }
+}
 void testBlockAllocatorAsBlockSource()
 {
     static_assert(BlockSource<BlockAllocator<4096, 4096, 16>>);
@@ -677,6 +1063,11 @@ void runArenaTests()
     testArenaDefaultSource();
     testArenaDefaultSourceFailure();
     testArenaDoesNotRunUserDestructors();
+    testArenaReset();
+    testArenaResetThenGrowAgain();
+    testArenaCreateObject();
+    testArenaCreateArray();
+    testArenaCreateArrayValueInitializes();
     testBlockAllocatorAsBlockSource();
 }
 
