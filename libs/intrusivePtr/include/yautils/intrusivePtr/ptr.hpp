@@ -41,6 +41,7 @@ public:
     {
         if (value != nullptr)
         {
+            // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDelete): addRef retains the shared target
             value->addRef();
         }
     }
@@ -51,8 +52,11 @@ public:
 
     Ptr& operator=(const Ptr& other) noexcept
     {
-        Ptr copy(other);
-        swap(copy);
+        if (this != &other)
+        {
+            Ptr copy(other);
+            swap(copy);
+        }
         return *this;
     }
 
@@ -92,6 +96,7 @@ public:
         {
             std::terminate();
         }
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDelete): operator-> returns a borrowed pointer
         return value;
     }
 
