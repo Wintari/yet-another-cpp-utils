@@ -1,6 +1,6 @@
 # libs
 
-Под-библиотеки `cpp_utils` в namespace `yautils`. Сейчас есть `expected/`, `reflect/` и `staticHash/`.
+Под-библиотеки `cpp_utils` в namespace `yautils`. Сейчас есть `expected/`, `reflect/`, `staticHash/` и `intrusiveContainers/`.
 
 ## Как добавить библиотеку `<name>`
 

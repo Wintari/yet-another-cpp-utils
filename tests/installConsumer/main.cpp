@@ -1,4 +1,5 @@
 #include "yautils/expected.hpp"
+#include "yautils/intrusiveContainers.hpp"
 #include "yautils/reflect.hpp"
 #include "yautils/staticHash.hpp"
 
@@ -9,6 +10,13 @@ struct Payload
 {
     int  first {};
     long second {};
+};
+
+struct IntrusiveItem : yautils::IntrusiveSinglyListLink<IntrusiveItem>
+{
+    explicit IntrusiveItem(int initialValue) noexcept : value(initialValue) {}
+
+    int value;
 };
 
 inline constexpr std::array entries {
@@ -26,5 +34,14 @@ int main()
     auto                        mapped = expected.map([](int value) { return value + 2; });
     Payload                     payload {.first = 1, .second = 2};
     yautils::getField<0>(payload) = 42;
-    return mapped.hasValue() and mapped.value() == 42 and payload.first == 42 ? 0 : 1;
+
+    IntrusiveItem                          intrusiveFirst(1);
+    IntrusiveItem                          intrusiveSecond(2);
+    yautils::IntrusiveQueue<IntrusiveItem> queue;
+    queue.push(&intrusiveFirst);
+    queue.push(&intrusiveSecond);
+    const bool containersOk = queue.front() == &intrusiveFirst and queue.back() == &intrusiveSecond and
+                              queue.pop() == &intrusiveFirst and queue.front() == &intrusiveSecond;
+
+    return mapped.hasValue() and mapped.value() == 42 and payload.first == 42 and containersOk ? 0 : 1;
 }
