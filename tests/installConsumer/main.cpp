@@ -1,7 +1,7 @@
 #include "yautils/expected.hpp"
 #include "yautils/intrusiveContainers/link.hpp"
 #include "yautils/intrusiveContainers/queue.hpp"
-#include "yautils/intrusivePtr/make.hpp"
+#include "yautils/intrusivePtr/ptr.hpp"
 #include "yautils/intrusivePtr/refCounted.hpp"
 #include "yautils/reflect.hpp"
 #include "yautils/staticHash/map.hpp"

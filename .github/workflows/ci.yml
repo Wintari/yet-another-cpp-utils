@@ -72,7 +72,6 @@ jobs:
           libs/intrusiveContainers/tests/intrusiveContainersTests.cpp
           libs/intrusivePtr/include/yautils/intrusivePtr/ptr.hpp
           libs/intrusivePtr/include/yautils/intrusivePtr/refCounted.hpp
-          libs/intrusivePtr/include/yautils/intrusivePtr/make.hpp
           libs/intrusivePtr/tests/intrusivePtrTests.cpp
           tests/installConsumer/main.cpp
       - name: Run clang-tidy
