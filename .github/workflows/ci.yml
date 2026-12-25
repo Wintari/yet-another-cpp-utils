@@ -63,7 +63,8 @@ jobs:
           libs/expected/tests/expectedTests.cpp
           libs/reflect/include/yautils/reflect.hpp
           libs/reflect/tests/reflectTests.cpp
-          libs/staticHash/include/yautils/staticHash.hpp
+          libs/staticHash/include/yautils/staticHash/makeMap.hpp
+          libs/staticHash/include/yautils/staticHash/maxKeys.hpp
           libs/staticHash/tests/staticHashTests.cpp
           tests/installConsumer/main.cpp
       - name: Run clang-tidy
