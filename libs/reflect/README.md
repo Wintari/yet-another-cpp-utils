@@ -59,7 +59,7 @@ yautils::forEachFieldIndex<Body>([](auto index) {
 
 ## Генерация и лимит полей
 
-Перегрузки `yautils::reflectDetail::fieldsImpl` и `forwardField` не входят в исходный `reflect.hpp`: при configure CMake запускает `cmake/generateFields.cmake` (только CMake, без Python) и пишет self-contained `yautils/detail/reflectFields.hpp` в `${CMAKE_CURRENT_BINARY_DIR}/generated/include`. Цель `cpp_utils::reflect` добавляет этот include path и compile definition, а при установке кладёт generated header рядом с остальными заголовками. `reflect.hpp` подключает его в самом верху через `#include <yautils/detail/reflectFields.hpp>` (путь от корня include-директорий). Поэтому `reflect.hpp` нужно подключать через CMake-цель; одного `include/` из checkout недостаточно.
+Перегрузки `yautils::details::fieldsImpl` и `forwardField` не входят в исходный `reflect.hpp`: при configure CMake запускает `cmake/generateFields.cmake` (только CMake, без Python) и пишет self-contained `yautils/details/reflectFields.hpp` в `${CMAKE_CURRENT_BINARY_DIR}/generated/include`. Цель `cpp_utils::reflect` добавляет этот include path и compile definition, а при установке кладёт generated header рядом с остальными заголовками. `reflect.hpp` подключает его в самом верху через `#include <yautils/details/reflectFields.hpp>` (путь от корня include-директорий). Поэтому `reflect.hpp` нужно подключать через CMake-цель; одного `include/` из checkout недостаточно.
 
 Максимум полей задаётся cache-переменной `CPP_UTILS_REFLECT_MAX_FIELDS` (по умолчанию 64):
 
