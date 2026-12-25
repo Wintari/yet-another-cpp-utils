@@ -208,19 +208,15 @@ void testMoveSemantics()
     source.pushBack(&first);
     source.pushBack(&second);
     List              moved(std::move(source));
-    const std::size_t movedFromSize =
-        source.size();
-    check(source.empty() and movedFromSize == 0,
-          "moved-from list is empty");
+    const std::size_t movedFromSize = source.size();
+    check(source.empty() and movedFromSize == 0, "moved-from list is empty");
     check(moved.front() == &first and moved.back() == &second and moved.size() == 2, "move keeps the sequence");
 
     List destination;
     destination.pushBack(&third);
-    destination = std::move(moved);
-    const std::size_t assignedFromSize =
-        moved.size();
-    check(moved.empty() and assignedFromSize == 0,
-          "move assignment empties its source");
+    destination                        = std::move(moved);
+    const std::size_t assignedFromSize = moved.size();
+    check(moved.empty() and assignedFromSize == 0, "move assignment empties its source");
     check(destination.front() == &first and destination.back() == &second and destination.size() == 2,
           "move assignment replaces the destination sequence");
 }
