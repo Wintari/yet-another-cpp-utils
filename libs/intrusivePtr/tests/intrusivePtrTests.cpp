@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <latch>
 #include <new>
 #include <string_view>
 #include <thread>
@@ -89,7 +90,31 @@ struct CustomValue;
 
 struct CountingDeleter
 {
-    int* calls = nullptr;
+    int* calls     = nullptr;
+    int* destroyed = nullptr;
+
+    CountingDeleter() noexcept = default;
+    explicit CountingDeleter(int* callsValue, int* destroyedValue) noexcept
+        : calls(callsValue)
+        , destroyed(destroyedValue)
+    {
+    }
+
+    CountingDeleter(const CountingDeleter&)            = delete;
+    CountingDeleter& operator=(const CountingDeleter&) = delete;
+    CountingDeleter(CountingDeleter&& other) noexcept : calls(other.calls), destroyed(other.destroyed)
+    {
+        other.calls     = nullptr;
+        other.destroyed = nullptr;
+    }
+    CountingDeleter& operator=(CountingDeleter&&) = delete;
+    ~CountingDeleter() noexcept
+    {
+        if (destroyed != nullptr)
+        {
+            ++*destroyed;
+        }
+    }
 
     void operator()(CustomValue* value) const noexcept;
 };
@@ -100,7 +125,7 @@ struct CustomValue final : yautils::intrusive::RefCounted<CustomValue, CountingD
     int               value;
 
     explicit CustomValue(CountingDeleter deleter, int initialValue) noexcept
-        : yautils::intrusive::RefCounted<CustomValue, CountingDeleter>(deleter)
+        : yautils::intrusive::RefCounted<CustomValue, CountingDeleter>(std::move(deleter))
         , value(initialValue)
     {
     }
@@ -114,8 +139,9 @@ struct CustomValue final : yautils::intrusive::RefCounted<CustomValue, CountingD
 
 void CountingDeleter::operator()(CustomValue* value) const noexcept
 {
-    ++*calls;
     delete value;
+    check(*destroyed == 0, "custom deleter outlives the object it deletes");
+    ++*calls;
 }
 
 struct Made final : yautils::intrusive::RefCounted<Made>
@@ -279,14 +305,16 @@ void testCustomDeleter()
 {
     CustomValue::destroyed = 0;
     int calls              = 0;
+    int deleterDestroyed   = 0;
     {
-        yautils::intrusive::Ptr<CustomValue> value(new CustomValue(CountingDeleter {&calls}, 42));
+        yautils::intrusive::Ptr<CustomValue> value(new CustomValue(CountingDeleter {&calls, &deleterDestroyed}, 42));
         yautils::intrusive::Ptr<CustomValue> copy = value;
         value.reset();
         check(calls == 0, "custom deleter is not called while a reference remains");
         copy.reset();
         check(calls == 1, "custom deleter is called once on the final release");
         check(CustomValue::destroyed == 1, "custom deleter destroys the object once");
+        check(deleterDestroyed == 1, "custom deleter itself lives until its call returns");
     }
 }
 
@@ -311,21 +339,25 @@ void testInheritanceConversion()
     }
     {
         yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(9));
-        yautils::intrusive::Ptr<PolymorphicBase>    base;
+        yautils::intrusive::Ptr<PolymorphicBase>    base(new PolymorphicBase);
         base = derived;
+        check(PolymorphicBase::destroyed == 3, "converting copy assignment releases the old destination");
         check(base.get() != nullptr, "converting copy assignment acquires the base subobject");
+        base = derived;
+        check(PolymorphicBase::destroyed == 3, "converting copy assignment handles an alias target");
         derived.reset();
-        check(PolymorphicBase::destroyed == 2, "converting copy assignment retains ownership");
+        check(PolymorphicBase::destroyed == 3, "converting copy assignment retains ownership");
         base.reset();
-        check(PolymorphicBase::destroyed == 3, "converted target is destroyed once");
+        check(PolymorphicBase::destroyed == 4, "converted target is destroyed once");
     }
     {
         yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(10));
-        yautils::intrusive::Ptr<PolymorphicBase>    base;
+        yautils::intrusive::Ptr<PolymorphicBase>    base(new PolymorphicBase);
         base = std::move(derived);
+        check(PolymorphicBase::destroyed == 5, "converting move assignment releases the old destination");
         check(derived.get() == nullptr and base.get() != nullptr, "converting move assignment transfers ownership");
         base.reset();
-        check(PolymorphicBase::destroyed == 4, "converting move-assigned target is destroyed once");
+        check(PolymorphicBase::destroyed == 6, "converting move-assigned target is destroyed once");
     }
 }
 
@@ -348,30 +380,31 @@ void testThreadSafety()
     Threaded::destroyed.store(0, std::memory_order_relaxed);
     yautils::intrusive::Ptr<Threaded> original(new Threaded);
     constexpr int                     threadCount = 8;
-    constexpr int                     iterations  = 2000;
+    std::latch                        ready(threadCount);
+    std::latch                        start(1);
 
     std::vector<std::thread> threads;
     threads.reserve(threadCount);
     for (int threadIndex = 0; threadIndex < threadCount; ++threadIndex)
     {
         threads.emplace_back(
-            [&original]
+            [&ready, &start, &original]
             {
-                for (int iteration = 0; iteration < iterations; ++iteration)
-                {
-                    yautils::intrusive::Ptr<Threaded> copy(original);
-                    copy.reset();
-                }
+                yautils::intrusive::Ptr<Threaded> copy(original);
+                ready.count_down();
+                start.wait();
+                copy.reset();
             });
     }
+    ready.wait();
+    original.reset();
+    start.count_down();
     for (auto& thread : threads)
     {
         thread.join();
     }
-    check(Threaded::destroyed.load(std::memory_order_relaxed) == 0, "original owner keeps a refcounted object alive");
-    original.reset();
     check(Threaded::destroyed.load(std::memory_order_relaxed) == 1,
-          "concurrent copies destroy the object exactly once");
+          "concurrent copies destroy the object exactly once in a worker thread");
 }
 }  // namespace
 

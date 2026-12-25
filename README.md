@@ -1,6 +1,6 @@
 # yet-another-cpp-utils
 
-> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash` интрузивные контейнеры `intrusiveContainers` и интрузивный умный указатель `intrusivePtr`.
+> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash`, интрузивные контейнеры `intrusiveContainers` и интрузивный умный указатель `intrusivePtr`.
 
 | | |
 |---|---|
@@ -34,7 +34,7 @@ libs/expected/                  # expected: include/yautils/expected.hpp
 libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-генератор полевых overloads
 libs/staticHash/                # staticHash: include/yautils/staticHash/map.hpp
 libs/intrusiveContainers/       # intrusiveContainers: include/yautils/intrusiveContainers/{link,list,stack,queue}.hpp
-libs/intrusivePtr/              # intrusivePtr: include/yautils/intrusivePtr/{ptr,refCounted,make}.hpp
+libs/intrusivePtr/              # intrusivePtr: include/yautils/intrusivePtr/{ptr,refCounted}.hpp
 libs/README.md                  # как добавить под-библиотеку
 ```
 

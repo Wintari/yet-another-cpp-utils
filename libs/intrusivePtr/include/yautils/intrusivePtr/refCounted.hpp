@@ -34,8 +34,12 @@ public:
             {
                 static_assert(std::is_nothrow_invocable_v<DeleterT&, DerivedT*>,
                               "RefCounted deleter must be noexcept-invocable with DerivedT*");
+                static_assert(std::is_nothrow_move_constructible_v<DeleterT>,
+                              "RefCounted deleter must be nothrow-move-constructible");
+                // Detach before invoking: delete may destroy this object and its deleter member.
+                DeleterT localDeleter(std::move(deleter));
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): release() is const, deleters take DerivedT*
-                deleter(const_cast<DerivedT*>(static_cast<const DerivedT*>(this)));
+                localDeleter(const_cast<DerivedT*>(static_cast<const DerivedT*>(this)));
             }
         }
     }
