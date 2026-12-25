@@ -1,6 +1,6 @@
 # yet-another-cpp-utils
 
-> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect` и compile-time хеш-таблицы `staticHash`.
+> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash` и интрузивные контейнеры `intrusiveContainers`.
 
 | | |
 |---|---|
@@ -13,6 +13,7 @@
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
 - [`libs/reflect`](libs/reflect/README.md) — `yautils::fieldsCount`, `yautils::fields`, `yautils::FieldsTuple`, `yautils::FieldType`, `yautils::getField` и `yautils::forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
 - [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::staticHash::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded lookup; максимум — `yautils::staticHash::maxKeys` (1024).
+- [`libs/intrusiveContainers`](libs/intrusiveContainers/README.md) — интрузивный односвязный список `yautils::intrusive::List`, а также `Stack` и `Queue` поверх него: ссылки хранятся в самих элементах, контейнеры не владеют элементами и не выделяют память.
 
 ## Процесс
 
@@ -31,6 +32,7 @@ CMakeLists.txt                  # cpp_utils_declare_library(...) — декла�
 libs/expected/                  # expected: include/yautils/expected.hpp
 libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-генератор полевых overloads
 libs/staticHash/                # staticHash: include/yautils/staticHash/map.hpp
+libs/intrusiveContainers/       # intrusiveContainers: include/yautils/intrusiveContainers/{link,list,stack,queue}.hpp
 libs/README.md                  # как добавить под-библиотеку
 ```
 
@@ -40,7 +42,7 @@ libs/README.md                  # как добавить под-библиот�
 
 1. Добавь строку `cpp_utils_declare_library(<name> [REQUIRES ...])` прямо в корневой `CMakeLists.txt` (после `include(.../cmake/cppUtils.cmake)`). Это создаёт option `CPP_UTILS_WITH_<NAME>` (по умолчанию ON).
 2. В `libs/<name>/CMakeLists.txt` вызови `cpp_utils_library(<name>)`, `cpp_utils_add_test(...)`, `cpp_utils_install(<name>)`.
-3. Положи заголовки в `libs/<name>/include/yautils/`, тесты — в `libs/<name>/tests/`.
+3. Положи заголовки в `libs/<name>/include/yautils/<name>/` (отдельный header на сущность; `intrusiveContainers` и `intrusivePtr` делят namespace `yautils::intrusive`, `allocators` — `yautils::allocators`), тесты — в `libs/<name>/tests/`.
 
 `cpp_utils_resolve()` включит требуемые зависимости (`REQUIRES`) автоматически, проверит циклы и подключит только включённые подпапки. Подробнее — `libs/README.md`.
 
@@ -52,8 +54,8 @@ libs/README.md                  # как добавить под-библиот�
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\map.hpp libs\staticHash\tests\staticHashTests.cpp tests\installConsumer\main.cpp
-clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp
+clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\map.hpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\include\yautils\intrusiveContainers\link.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\list.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\stack.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\queue.hpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp tests\installConsumer\main.cpp
+clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp
 python runCppcheck.py --build-dir build
 openspec validate --all --store yet-another-cpp-utils
 ```
