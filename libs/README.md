@@ -13,7 +13,7 @@
    cpp_utils_install(<name>)
    ```
 
-3. Заголовки — в `libs/<name>/include/yautils/`.
+3. Заголовки — в `libs/<name>/include/yautils/<name>/` (отдельный header на сущность). Публичные имена — в namespace библиотеки; `intrusiveContainers` и `intrusivePtr` делят `yautils::intrusive`, `allocators` использует `yautils::allocators`.
 4. Тесты — в `libs/<name>/tests/`.
 
 `cpp_utils_library` создаёт `cpp_utils::<name>`, подключает `cxx_std_20`, include-пути, зависимости из `REQUIRES` и для Clang/GNU добавляет `-fno-exceptions -fno-rtti`. Имя `<name>` может быть camelCase, например `staticHash`; оно же задаёт путь `libs/<name>`. Для компилируемой библиотеки добавь `TYPE STATIC`/`SHARED` и `SOURCES ...`.

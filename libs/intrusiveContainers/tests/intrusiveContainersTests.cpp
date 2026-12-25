@@ -1,4 +1,7 @@
-#include "yautils/intrusiveContainers.hpp"
+#include "yautils/intrusiveContainers/link.hpp"
+#include "yautils/intrusiveContainers/list.hpp"
+#include "yautils/intrusiveContainers/queue.hpp"
+#include "yautils/intrusiveContainers/stack.hpp"
 
 #include <cstddef>
 #include <cstdlib>
@@ -70,14 +73,14 @@ void check(bool condition, const char* what)
     }
 }
 
-struct Item : yautils::IntrusiveSinglyListLink<Item>
+struct Item : yautils::intrusive::Link<Item>
 {
     int value;
 
     explicit Item(int initialValue) noexcept : value(initialValue) {}
 };
 
-struct Tracked : yautils::IntrusiveSinglyListLink<Tracked>
+struct Tracked : yautils::intrusive::Link<Tracked>
 {
     static inline int destroyedCount = 0;
 
@@ -91,9 +94,9 @@ struct Tracked : yautils::IntrusiveSinglyListLink<Tracked>
     ~Tracked() noexcept { ++destroyedCount; }
 };
 
-using List  = yautils::IntrusiveSinglyList<Item>;
-using Stack = yautils::IntrusiveStack<Item>;
-using Queue = yautils::IntrusiveQueue<Item>;
+using List  = yautils::intrusive::List<Item>;
+using Stack = yautils::intrusive::Stack<Item>;
+using Queue = yautils::intrusive::Queue<Item>;
 
 static_assert(not std::is_copy_constructible_v<List>);
 static_assert(not std::is_copy_assignable_v<List>);
@@ -107,8 +110,8 @@ static_assert(not std::is_copy_constructible_v<Queue>);
 static_assert(not std::is_copy_assignable_v<Queue>);
 static_assert(std::is_move_constructible_v<Queue>);
 static_assert(std::is_move_assignable_v<Queue>);
-static_assert(not std::is_copy_constructible_v<yautils::IntrusiveSinglyListLink<Item>>);
-static_assert(not std::is_move_constructible_v<yautils::IntrusiveSinglyListLink<Item>>);
+static_assert(not std::is_copy_constructible_v<yautils::intrusive::Link<Item>>);
+static_assert(not std::is_move_constructible_v<yautils::intrusive::Link<Item>>);
 
 static_assert(noexcept(std::declval<List&>().pushFront(std::declval<Item*>())));
 static_assert(noexcept(std::declval<List&>().pushBack(std::declval<Item*>())));
@@ -286,20 +289,20 @@ void testOwnership()
         Tracked first(1);
         Tracked second(2);
         {
-            yautils::IntrusiveSinglyList<Tracked> list;
+            yautils::intrusive::List<Tracked> list;
             list.pushFront(&first);
             list.pushBack(&second);
         }
         check(Tracked::destroyedCount == before, "destroying a list does not destroy its nodes");
         Tracked third(3);
         {
-            yautils::IntrusiveStack<Tracked> stack;
+            yautils::intrusive::Stack<Tracked> stack;
             stack.push(&first);
             stack.push(&third);
         }
         check(Tracked::destroyedCount == before, "destroying a stack does not destroy its nodes");
         {
-            yautils::IntrusiveQueue<Tracked> queue;
+            yautils::intrusive::Queue<Tracked> queue;
             queue.push(&first);
             queue.push(&second);
         }

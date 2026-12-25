@@ -65,7 +65,10 @@ jobs:
           libs/reflect/tests/reflectTests.cpp
           libs/staticHash/include/yautils/staticHash.hpp
           libs/staticHash/tests/staticHashTests.cpp
-          libs/intrusiveContainers/include/yautils/intrusiveContainers.hpp
+          libs/intrusiveContainers/include/yautils/intrusiveContainers/link.hpp
+          libs/intrusiveContainers/include/yautils/intrusiveContainers/list.hpp
+          libs/intrusiveContainers/include/yautils/intrusiveContainers/stack.hpp
+          libs/intrusiveContainers/include/yautils/intrusiveContainers/queue.hpp
           libs/intrusiveContainers/tests/intrusiveContainersTests.cpp
           tests/installConsumer/main.cpp
       - name: Run clang-tidy

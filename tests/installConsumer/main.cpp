@@ -1,5 +1,6 @@
 #include "yautils/expected.hpp"
-#include "yautils/intrusiveContainers.hpp"
+#include "yautils/intrusiveContainers/link.hpp"
+#include "yautils/intrusiveContainers/queue.hpp"
 #include "yautils/reflect.hpp"
 #include "yautils/staticHash.hpp"
 
@@ -12,7 +13,7 @@ struct Payload
     long second {};
 };
 
-struct IntrusiveItem : yautils::IntrusiveSinglyListLink<IntrusiveItem>
+struct IntrusiveItem : yautils::intrusive::Link<IntrusiveItem>
 {
     explicit IntrusiveItem(int initialValue) noexcept : value(initialValue) {}
 
@@ -35,9 +36,9 @@ int main()
     Payload                     payload {.first = 1, .second = 2};
     yautils::getField<0>(payload) = 42;
 
-    IntrusiveItem                          intrusiveFirst(1);
-    IntrusiveItem                          intrusiveSecond(2);
-    yautils::IntrusiveQueue<IntrusiveItem> queue;
+    IntrusiveItem                            intrusiveFirst(1);
+    IntrusiveItem                            intrusiveSecond(2);
+    yautils::intrusive::Queue<IntrusiveItem> queue;
     queue.push(&intrusiveFirst);
     queue.push(&intrusiveSecond);
     const bool containersOk = queue.front() == &intrusiveFirst and queue.back() == &intrusiveSecond and
