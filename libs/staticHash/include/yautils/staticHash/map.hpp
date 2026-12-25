@@ -1,5 +1,5 @@
-#ifndef YautilsStaticHashMakeMapHpp
-#define YautilsStaticHashMakeMapHpp
+#ifndef YautilsStaticHashMapHpp
+#define YautilsStaticHashMapHpp
 
 #include <algorithm>
 #include <array>
@@ -11,10 +11,10 @@
 #include <type_traits>
 #include <utility>
 
-#include "yautils/staticHash/maxKeys.hpp"
-
 namespace yautils::staticHash
 {
+inline constexpr std::size_t maxKeys = 1024;
+
 namespace details
 {
 constexpr std::uint64_t splitMix64(std::uint64_t value) noexcept

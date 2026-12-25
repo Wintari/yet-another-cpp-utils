@@ -1,7 +1,6 @@
 #include "yautils/expected.hpp"
 #include "yautils/reflect.hpp"
-#include "yautils/staticHash/makeMap.hpp"
-#include "yautils/staticHash/maxKeys.hpp"
+#include "yautils/staticHash/map.hpp"
 
 #include <array>
 #include <utility>

@@ -1,5 +1,4 @@
-#include "yautils/staticHash/makeMap.hpp"
-#include "yautils/staticHash/maxKeys.hpp"
+#include "yautils/staticHash/map.hpp"
 
 #include <algorithm>
 #include <array>

@@ -1,4 +1,4 @@
-#include "yautils/staticHash/makeMap.hpp"
+#include "yautils/staticHash/map.hpp"
 
 #include <array>
 #include <cstddef>

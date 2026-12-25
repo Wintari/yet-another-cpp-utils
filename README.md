@@ -30,7 +30,7 @@ cmake/cppUtilsConfig.cmake.in    # шаблон пакета для install/find
 CMakeLists.txt                  # cpp_utils_declare_library(...) — декларации библиотек
 libs/expected/                  # expected: include/yautils/expected.hpp
 libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-генератор полевых overloads
-libs/staticHash/                # staticHash: include/yautils/staticHash/{makeMap,maxKeys}.hpp
+libs/staticHash/                # staticHash: include/yautils/staticHash/map.hpp
 libs/README.md                  # как добавить под-библиотеку
 ```
 
@@ -52,7 +52,7 @@ libs/README.md                  # как добавить под-библиот�
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\makeMap.hpp libs\staticHash\include\yautils\staticHash\maxKeys.hpp libs\staticHash\tests\staticHashTests.cpp tests\installConsumer\main.cpp
+clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\map.hpp libs\staticHash\tests\staticHashTests.cpp tests\installConsumer\main.cpp
 clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp
 python runCppcheck.py --build-dir build
 openspec validate --all --store yet-another-cpp-utils

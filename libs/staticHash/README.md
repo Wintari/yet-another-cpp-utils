@@ -1,10 +1,9 @@
 # staticHash
 
-Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей. Публичный API — `yautils::staticHash::makeMap` и `yautils::staticHash::maxKeys` в namespace `yautils::staticHash`; внутренние детали (`TableLayout`, `BuildPlan`, `Map` и другие) живут в `yautils::staticHash::details` и не входят в публичный контракт. У каждой публичной сущности свой заголовок: `yautils/staticHash/makeMap.hpp` и `yautils/staticHash/maxKeys.hpp`. Для всех размеров N ≥ 2 одна таблица `Map`: `makeMap` выбирает план с минимальным максимумом успешной пробы (`maxProbe`), при возможности уменьшает perfect-таблицу до `2B`/`B`, а lookup всегда проверяет не более `maxProbe` слотов. Runtime-инициализации или аллокаций нет.
+Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей. Публичный API — `yautils::staticHash::makeMap` и `yautils::staticHash::maxKeys` в namespace `yautils::staticHash`; внутренние детали (`TableLayout`, `BuildPlan`, `Map` и другие) живут в `yautils::staticHash::details` и не входят в публичный контракт. Весь публичный API доступен из одного заголовка: `yautils/staticHash/map.hpp`. Для всех размеров N ≥ 2 одна таблица `Map`: `makeMap` выбирает план с минимальным максимумом успешной пробы (`maxProbe`), при возможности уменьшает perfect-таблицу до `2B`/`B`, а lookup всегда проверяет не более `maxProbe` слотов. Runtime-инициализации или аллокаций нет.
 
 ```cpp
-#include "yautils/staticHash/makeMap.hpp"
-#include "yautils/staticHash/maxKeys.hpp"
+#include "yautils/staticHash/map.hpp"
 
 #include <array>
 #include <cstdint>
@@ -72,7 +71,7 @@ find_package(cpp_utils CONFIG REQUIRED)
 target_link_libraries(app PRIVATE cpp_utils::staticHash)
 ```
 
-Лимит не является опцией сборки: `yautils::staticHash::maxKeys` всегда равен 1024. Заголовки самодостаточны — при подключении без CMake-цели не нужно определять никаких макросов. Специальные флаги для seed-поиска не нужны: раскладка должна укладываться в дефолтный лимит Clang 1 048 576 constexpr-шагов. GCC-сборка локально не проверялась.
+Лимит не является опцией сборки: `yautils::staticHash::maxKeys` всегда равен 1024. Заголовок самодостаточен — при подключении без CMake-цели не нужно определять никаких макросов. Специальные флаги для seed-поиска не нужны: раскладка должна укладываться в дефолтный лимит Clang 1 048 576 constexpr-шагов. GCC-сборка локально не проверялась.
 
 Тесты: `libs/staticHash/tests/staticHashTests.cpp` (compile-time и runtime lookup, perfect-успех, bounded lookup с длинной цепочкой, N=65/256/1024, разные ширины ключей, ключ `0` для singleton/perfect/bounded, non-copyable/non-movable asserts, белые ящики `yautils::staticHash::details`: `buildPlan`, `TableLayout` и длинная цепочка через `Map<EntriesT, plan>`) и `tests/compileFail/` (дубликаты, включая дубликат `0`, неподдерживаемые типы, 1025 ключей с диагностикой про `maxKeys`). Запуск: `ctest --test-dir build --output-on-failure`.
 
