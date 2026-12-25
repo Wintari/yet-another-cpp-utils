@@ -1,3 +1,4 @@
+#include <testSupport.hpp>
 #include <yautils/staticHash/map.hpp>
 
 #include <algorithm>
@@ -11,20 +12,8 @@
 
 namespace
 {
-int& failures()
-{
-    static int count = 0;
-    return count;
-}
-
-void check(bool condition, const char* what)
-{
-    if (not condition)
-    {
-        std::cerr << "FAIL: " << what << "\n";
-        ++failures();
-    }
-}
+using testSupport::check;
+using testSupport::failureCount;
 
 constexpr std::uint64_t mix(std::uint64_t value) noexcept
 {
@@ -34,11 +23,11 @@ constexpr std::uint64_t mix(std::uint64_t value) noexcept
     return value ^ (value >> 31U);
 }
 
-template <std::size_t entrysCount>
+template <std::size_t entriesCount>
 constexpr auto makeRandomEntries(std::uint64_t offset) noexcept
 {
-    std::array<std::pair<std::uint64_t, std::uint64_t>, entrysCount> entries {};
-    std::size_t                                                      index = 0;
+    std::array<std::pair<std::uint64_t, std::uint64_t>, entriesCount> entries {};
+    std::size_t                                                       index = 0;
     for (auto& entry : entries)
     {
         auto key = mix((2U * index) + 1U + offset);
@@ -85,9 +74,10 @@ struct Payload
 
 consteval auto makeLongChainEntries() noexcept
 {
+    constexpr std::uint64_t                                 maxCandidate = 1'000'000;
     std::array<std::pair<std::uint64_t, std::uint64_t>, 65> entries {};
     auto*                                                   next = entries.begin();
-    for (std::uint64_t candidate = 1; next != entries.end(); ++candidate)
+    for (std::uint64_t candidate = 1; next != entries.end() and candidate < maxCandidate; ++candidate)
     {
         const auto homeSlot = (candidate * yautils::staticHash::details::defaultMultiplier) >> 55U;
         if (homeSlot == 0)
@@ -106,11 +96,11 @@ consteval auto makeZeroFallbackEntries() noexcept
     return entries;
 }
 
-template <std::size_t entrysCount>
+template <std::size_t entriesCount>
 constexpr auto makeSequentialEntries() noexcept
 {
-    std::array<std::pair<std::uint64_t, std::uint64_t>, entrysCount> entries {};
-    std::uint64_t                                                    value = 0;
+    std::array<std::pair<std::uint64_t, std::uint64_t>, entriesCount> entries {};
+    std::uint64_t                                                     value = 0;
     for (auto& entry : entries)
     {
         entry = {value + 1U, value * 10U};
@@ -206,6 +196,8 @@ static_assert(yautils::staticHash::details::TableLayout<std::uint64_t, 512>::has
 static_assert(yautils::staticHash::details::TableLayout<std::uint64_t, 512>::home(std::uint64_t {1} << 55U, 1U) == 1);
 static_assert(yautils::staticHash::details::TableLayout<std::uint64_t, 512>::next(511) == 0);
 
+// Deliberate white-box tests: these values pin the current deterministic plan selection and tie-break.
+// Update them only together with a deliberate layout change.
 static_assert(yautils::staticHash::details::attemptBudget(2) == 16384U);
 static_assert(yautils::staticHash::details::attemptBudget(4) == 8192U);
 static_assert(yautils::staticHash::details::attemptBudget(8) == 8192U);
@@ -324,7 +316,7 @@ void testRuntime()
 int main()
 {
     testRuntime();
-    if (failures() != 0)
+    if (failureCount() != 0)
     {
         return 1;
     }

@@ -2,7 +2,7 @@
 #include <yautils/allocators/blockAllocator.hpp>
 
 #include "allocationProbe.hpp"
-#include "testSupport.hpp"
+#include <testSupport.hpp>
 
 #include <array>
 #include <concepts>
@@ -16,8 +16,9 @@
 #include <type_traits>
 #include <utility>
 
-using allocatorTestSupport::arrayAt;
-using allocatorTestSupport::check;
+using testSupport::arrayAt;
+using testSupport::check;
+using testSupport::isAligned;
 using yautils::allocators::Arena;
 using yautils::allocators::BlockAllocator;
 using yautils::allocators::BlockSource;
@@ -93,11 +94,6 @@ public:
     std::size_t                        releasedCount       = 0;
     bool                               failNextAllocation  = false;
 };
-
-bool isAligned(const void* pointer, std::size_t alignment) noexcept
-{
-    return (reinterpret_cast<std::uintptr_t>(pointer) & (alignment - 1)) == 0;
-}
 
 bool pointerInBlock(const void* pointer, const void* block, std::size_t blockBytes) noexcept
 {
@@ -279,9 +275,8 @@ void testArenaCreationFailures()
         RecordingSource tinySource(1, alignof(void*));
         Ptr<Arena>      tinyArena = makeArena(tinySource);
         check(not tinyArena, "too-small source geometry returns an empty arena");
-        check(tinySource.allocateCalls == 0, "too-small geometry is rejected before allocateBlock");
         check(tinySource.allocateCalls == 0 and tinySource.releaseCalls == 0,
-              "too-small geometry changes no source block state");
+              "too-small geometry is rejected before allocateBlock and changes no source block state");
     }
 
     RecordingSource unavailableSource(512, 64);
@@ -732,9 +727,9 @@ void testArenaDoesNotRunUserDestructors()
 void testArenaReset()
 {
     allocationProbe::reset();
-    RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        RecordingSource source(1024, 64);
+        Ptr<Arena>      arena = makeArena(source);
         check(static_cast<bool>(arena), "reset test arena is created");
         if (not arena)
         {
@@ -801,8 +796,6 @@ void testArenaReset()
         copy.reset();
         check(returnsEveryBlockOnce(source), "final release after reset returns all blocks exactly once");
     }
-
-    check(returnsEveryBlockOnce(source), "final release after reset returns all blocks exactly once");
 }
 
 void testArenaResetThenGrowAgain()

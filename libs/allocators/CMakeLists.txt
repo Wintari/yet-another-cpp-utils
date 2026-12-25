@@ -11,38 +11,17 @@ if(BUILD_TESTING)
              COMMAND cpp_utils_allocators_tests --expect-terminate-invalid-alignment-before-zero-size)
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-        file(GLOB allocatorsCompileFailSources CONFIGURE_DEPENDS
-            "${CMAKE_CURRENT_SOURCE_DIR}/tests/compileFail/*.cpp")
-        foreach(allocatorsCompileFailSource IN LISTS allocatorsCompileFailSources)
-            get_filename_component(allocatorsCompileFailName "${allocatorsCompileFailSource}" NAME_WE)
-            if(allocatorsCompileFailName STREQUAL "blockBytesTooSmall")
-                set(allocatorsCompileFailExpected "BlockAllocator blockBytes is too small")
-            elseif(allocatorsCompileFailName STREQUAL "alignmentNotPowerOfTwo")
-                set(allocatorsCompileFailExpected "BlockAllocator alignment must be a power of two")
-            elseif(allocatorsCompileFailName STREQUAL "alignmentTooSmall")
-                set(allocatorsCompileFailExpected "BlockAllocator alignment is too small")
-            elseif(allocatorsCompileFailName STREQUAL "zeroAlignment")
-                set(allocatorsCompileFailExpected "BlockAllocator alignment must be a power of two")
-            elseif(allocatorsCompileFailName STREQUAL "zeroBlocksPerChunk")
-                set(allocatorsCompileFailExpected "BlockAllocator blocksPerChunk must be positive")
-            elseif(allocatorsCompileFailName STREQUAL "geometryOverflow"
-                   OR allocatorsCompileFailName STREQUAL "alignmentRoundingOverflow")
-                set(allocatorsCompileFailExpected "BlockAllocator geometry overflows std::size_t")
-            else()
-                message(FATAL_ERROR "cpp_utils: no expected diagnostic for allocators compile-fail source ${allocatorsCompileFailSource}")
-            endif()
-            add_test(
-                NAME "cpp_utils_allocators_compileFail_${allocatorsCompileFailName}"
-                COMMAND "${CMAKE_COMMAND}"
-                        "-DCOMPILER=${CMAKE_CXX_COMPILER}"
-                        "-DALLOCATORS_INCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/include"
-                        "-DINTRUSIVE_CONTAINERS_INCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../intrusiveContainers/include"
-                        "-DINTRUSIVE_PTR_INCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../intrusivePtr/include"
-                        "-DEXPECT=${allocatorsCompileFailExpected}"
-                        "-DSOURCE=${allocatorsCompileFailSource}"
-                        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/runCompileFail.cmake"
-            )
-        endforeach()
+        cpp_utils_add_compile_fail_tests(allocators
+            INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/../intrusiveContainers/include;${CMAKE_CURRENT_SOURCE_DIR}/../intrusivePtr/include"
+            EXPECTED
+                blockBytesTooSmall "BlockAllocator blockBytes is too small"
+                alignmentNotPowerOfTwo "BlockAllocator alignment must be a power of two"
+                alignmentTooSmall "BlockAllocator alignment is too small"
+                zeroAlignment "BlockAllocator alignment must be a power of two"
+                zeroBlocksPerChunk "BlockAllocator blocksPerChunk must be positive"
+                geometryOverflow "BlockAllocator geometry overflows std::size_t"
+                alignmentRoundingOverflow "BlockAllocator geometry overflows std::size_t"
+        )
     endif()
 endif()
 

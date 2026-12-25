@@ -34,20 +34,29 @@ if(BUILD_TESTING)
     endif()
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-        file(GLOB reflectCompileFailSources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/compileFail/*.cpp")
-        foreach(reflectCompileFailSource IN LISTS reflectCompileFailSources)
-            get_filename_component(reflectCompileFailName "${reflectCompileFailSource}" NAME_WE)
-            add_test(
-                NAME "cpp_utils_reflect_compileFail_${reflectCompileFailName}"
-                COMMAND "${CMAKE_COMMAND}"
-                        "-DCOMPILER=${CMAKE_CXX_COMPILER}"
-                        "-DINCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/include"
-                        "-DGENERATED_INCLUDE_DIR=${reflectGeneratedIncludeDir}"
-                        "-DMAX_FIELDS=${CPP_UTILS_REFLECT_MAX_FIELDS}"
-                        "-DSOURCE=${reflectCompileFailSource}"
-                        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/runCompileFail.cmake"
-            )
-        endforeach()
+        cpp_utils_add_compile_fail_tests(reflect
+            INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include;${reflectGeneratedIncludeDir}"
+            COMPILE_DEFINITIONS "YAUTILS_REFLECT_MAX_FIELDS=${CPP_UTILS_REFLECT_MAX_FIELDS}"
+            EXPECTED
+                arrayField "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                arrayFieldMatchingCount "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                baseClass "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                bitField "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                emptyBaseClass "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                fieldsArrayField "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                fieldsTupleArrayField "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                getFieldArrayField "fieldsCount requires a supported simple aggregate without base classes, arrays, references or bit-fields"
+                invalidFieldType "getField index is out of range"
+                invalidGetFieldIndex "getField index is out of range"
+                nonAggregate "fieldsCount requires a non-union class aggregate type"
+                privateMember "fieldsCount requires a non-union class aggregate type"
+                referenceField "fieldsCount supports at most maxFields fields"
+                tooManyFields "fieldsCount supports at most maxFields fields"
+                tooManyRequiredFields "fieldsCount supports at most maxFields fields"
+                topLevelArray "fieldsCount requires a non-union class aggregate type"
+                unionType "fieldsCount requires a non-union class aggregate type"
+                unprobeableNonempty "fieldsCount found zero fields for a non-empty aggregate"
+        )
     endif()
 endif()
 

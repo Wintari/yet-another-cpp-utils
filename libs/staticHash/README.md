@@ -38,7 +38,7 @@ static_assert(table.find(5U) == nullptr);
 
 Для N ≥ 2 `B = std::bit_ceil(N)`. Обычная ёмкость кандидатов — `4B`, но perfect-план может занять `2B` или `B`. `TableLayout<KeyT, slotsCount>` хранит `slotsCount`, `hashShift = 64 − log2(slotsCount)`, `home(key, multiplier)` (старшие биты `key * hashMultiplier`) и `next(slot)` (линейное пробивание). `buildPlan`, конструктор таблицы и `find` используют только его. Для N=0 и N=1 остаются `EmptyMap` и `SingletonMap`.
 
-Есть один тип таблицы — `Map<EntriesT, plan>` с двумя template-параметрами: типом массива записей и `BuildPlan {hashMultiplier, slotsCount, maxProbe}`. `KeyT`, `ValueT` и N выводятся из `EntriesT` через `EntryArrayTraits<EntriesT>`. Слоты приватные: `{KeyT key; const ValueT* value}`; массив слотов выровнен по `alignas(64)`; пустой слот — `nullptr`; отдельного bool/control нет. Таблица non-copyable/non-movable.
+Есть один тип таблицы — `Map<EntriesT, plan>` с двумя template-параметрами: типом массива записей и `BuildPlan {hashMultiplier, slotsCount, maxProbe}`. `KeyT`, `ValueT` и N выводятся из `EntriesT` через `EntryArrayTraits<EntriesT>`. Слоты приватные: `{KeyT key; const ValueT* value}`; пустой слот — `nullptr`; отдельного bool/control нет. Таблица non-copyable/non-movable.
 
 `makeMap<entries>()` разбит на три шага:
 

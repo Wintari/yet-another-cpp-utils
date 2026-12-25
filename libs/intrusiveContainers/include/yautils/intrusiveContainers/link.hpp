@@ -1,22 +1,10 @@
 #ifndef YautilsIntrusiveContainersLinkHpp
 #define YautilsIntrusiveContainersLinkHpp
 
-#include <concepts>
-
 namespace yautils::intrusive
 {
 template <typename ValueT>
 class Link;
-
-namespace details
-{
-template <typename ValueT>
-constexpr void validateNodeType() noexcept
-{
-    static_assert(std::derived_from<ValueT, Link<ValueT>>,
-                  "intrusive container nodes must publicly derive from Link<ValueT>");
-}
-}  // namespace details
 
 template <typename ValueT>
 class Link

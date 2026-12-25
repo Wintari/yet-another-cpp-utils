@@ -23,19 +23,32 @@ struct FreeBlock final : intrusive::Link<FreeBlock>
 struct BlockAllocatorGeometry
 {
     std::size_t slotStride     = 0;
-    std::size_t blockSpan      = 0;
     std::size_t headerOffset   = 0;
     std::size_t chunkBytes     = 0;
     std::size_t chunkAlignment = 0;
     bool        valid          = false;
 };
 
+template <std::size_t blockBytes>
+inline constexpr bool blockBytesEnoughForLink = blockBytes >= sizeof(void*);
+
+template <std::size_t alignment>
+inline constexpr bool alignmentIsPowerOfTwo = std::has_single_bit(alignment);
+
+template <std::size_t alignment>
+inline constexpr bool alignmentEnoughForLink = alignment >= alignof(void*);
+
+template <std::size_t blocksPerChunk>
+inline constexpr bool blocksPerChunkIsPositive = blocksPerChunk > 0;
+
+template <std::size_t blockBytes, std::size_t alignment, std::size_t blocksPerChunk>
+inline constexpr bool blockAllocatorShapeValid =
+    blockBytesEnoughForLink<blockBytes> and alignmentIsPowerOfTwo<alignment> and alignmentEnoughForLink<alignment> and
+    blocksPerChunkIsPositive<blocksPerChunk>;
+
+// Precondition: alignment is a non-zero power of two.
 constexpr std::size_t alignUpChecked(std::size_t value, std::size_t alignment) noexcept
 {
-    if (alignment == 0 or not std::has_single_bit(alignment))
-    {
-        return 0;
-    }
     const std::size_t remainder = value % alignment;
     if (remainder == 0)
     {
@@ -52,18 +65,9 @@ constexpr std::size_t alignUpChecked(std::size_t value, std::size_t alignment) n
 template <std::size_t blockBytes, std::size_t alignment, std::size_t blocksPerChunk>
 consteval BlockAllocatorGeometry makeBlockAllocatorGeometry() noexcept
 {
-    if constexpr (blockBytes < sizeof(void*) or not std::has_single_bit(alignment) or alignment < alignof(void*) or
-                  blocksPerChunk == 0)
+    if constexpr (not blockAllocatorShapeValid<blockBytes, alignment, blocksPerChunk>)
     {
-        constexpr std::size_t fallbackAlignment = alignof(void*);
-        return BlockAllocatorGeometry {
-            .slotStride     = fallbackAlignment,
-            .blockSpan      = fallbackAlignment,
-            .headerOffset   = fallbackAlignment,
-            .chunkBytes     = fallbackAlignment + sizeof(ChunkHeader),
-            .chunkAlignment = fallbackAlignment,
-            .valid          = true,
-        };
+        return {};
     }
     else
     {
@@ -89,7 +93,6 @@ consteval BlockAllocatorGeometry makeBlockAllocatorGeometry() noexcept
         const std::size_t chunkAlignment = alignment > alignof(ChunkHeader) ? alignment : alignof(ChunkHeader);
         return BlockAllocatorGeometry {
             .slotStride     = slotStride,
-            .blockSpan      = blockSpan,
             .headerOffset   = headerOffset,
             .chunkBytes     = chunkBytes,
             .chunkAlignment = chunkAlignment,
@@ -106,14 +109,12 @@ class BlockAllocator final
         details::makeBlockAllocatorGeometry<blockBytes, alignment, blocksPerChunk>();
 
 public:
-    static_assert(blockBytes >= sizeof(void*), "BlockAllocator blockBytes is too small");
-    static_assert(std::has_single_bit(alignment), "BlockAllocator alignment must be a power of two");
-    static_assert(alignment >= alignof(void*), "BlockAllocator alignment is too small");
-    static_assert(blocksPerChunk > 0, "BlockAllocator blocksPerChunk must be positive");
-    static_assert(geometryValue.valid, "BlockAllocator geometry overflows std::size_t");
-    static_assert(sizeof(details::FreeBlock) <= blockBytes,
-                  "BlockAllocator blockBytes cannot store the free-list link");
-    static_assert(alignof(details::FreeBlock) <= alignment, "BlockAllocator alignment cannot store the free-list link");
+    static_assert(details::blockBytesEnoughForLink<blockBytes>, "BlockAllocator blockBytes is too small");
+    static_assert(details::alignmentIsPowerOfTwo<alignment>, "BlockAllocator alignment must be a power of two");
+    static_assert(details::alignmentEnoughForLink<alignment>, "BlockAllocator alignment is too small");
+    static_assert(details::blocksPerChunkIsPositive<blocksPerChunk>, "BlockAllocator blocksPerChunk must be positive");
+    static_assert(not details::blockAllocatorShapeValid<blockBytes, alignment, blocksPerChunk> or geometryValue.valid,
+                  "BlockAllocator geometry overflows std::size_t");
 
     BlockAllocator() noexcept = default;
     ~BlockAllocator() noexcept
@@ -134,6 +135,7 @@ public:
 
     [[nodiscard]] static constexpr std::size_t blockAlignment() noexcept { return alignment; }
 
+    // Returns nullptr when the allocator cannot acquire a new chunk.
     [[nodiscard]] void* allocateBlock() noexcept
     {
         if (auto* block = freeBlocks.popFront())
@@ -143,6 +145,7 @@ public:
         return allocateFreshChunk();
     }
 
+    // Passing nullptr is a no-op. A non-null block must belong to this allocator and must not be released twice.
     void releaseBlock(void* block) noexcept
     {
         if (block == nullptr)

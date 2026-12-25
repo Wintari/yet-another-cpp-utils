@@ -7,30 +7,20 @@ if(BUILD_TESTING)
     endif()
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-        file(GLOB staticHashCompileFailSources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/compileFail/*.cpp")
-        foreach(staticHashCompileFailSource IN LISTS staticHashCompileFailSources)
-            get_filename_component(staticHashCompileFailName "${staticHashCompileFailSource}" NAME_WE)
-            if(staticHashCompileFailName MATCHES "^(boolKey|constKey|floatKey|pointerKey|signedKey|stringKey)$")
-                set(staticHashCompileFailExpected "unsigned integer key type")
-            elseif(staticHashCompileFailName MATCHES "^(duplicateKey|duplicateZeroKey)$")
-                set(staticHashCompileFailExpected "keys must be distinct")
-            elseif(staticHashCompileFailName STREQUAL "valueType")
-                set(staticHashCompileFailExpected "values must be default-constructible")
-            elseif(staticHashCompileFailName STREQUAL "tooManyKeys")
-                set(staticHashCompileFailExpected "supports at most maxKeys entries")
-            else()
-                message(FATAL_ERROR "cpp_utils: no expected diagnostic for staticHash compile-fail source ${staticHashCompileFailSource}")
-            endif()
-            add_test(
-                NAME "cpp_utils_staticHash_compileFail_${staticHashCompileFailName}"
-                COMMAND "${CMAKE_COMMAND}"
-                        "-DCOMPILER=${CMAKE_CXX_COMPILER}"
-                        "-DINCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/include"
-                        "-DEXPECT=${staticHashCompileFailExpected}"
-                        "-DSOURCE=${staticHashCompileFailSource}"
-                        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/runCompileFail.cmake"
-            )
-        endforeach()
+        cpp_utils_add_compile_fail_tests(staticHash
+            INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
+            EXPECTED
+                boolKey "unsigned integer key type"
+                constKey "unsigned integer key type"
+                floatKey "unsigned integer key type"
+                pointerKey "unsigned integer key type"
+                signedKey "unsigned integer key type"
+                stringKey "unsigned integer key type"
+                duplicateKey "keys must be distinct"
+                duplicateZeroKey "keys must be distinct"
+                valueType "values must be default-constructible"
+                tooManyKeys "supports at most maxKeys entries"
+        )
     endif()
 endif()
 

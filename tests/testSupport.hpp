@@ -1,11 +1,12 @@
-#ifndef YautilsAllocatorsTestsTestSupportHpp
-#define YautilsAllocatorsTestsTestSupportHpp
+#ifndef YautilsTestsTestSupportHpp
+#define YautilsTestsTestSupportHpp
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 
-namespace allocatorTestSupport
+namespace testSupport
 {
 template <typename ValueT, std::size_t count>
 [[nodiscard]] ValueT& arrayAt(std::array<ValueT, count>& values, std::size_t index) noexcept
@@ -18,6 +19,12 @@ template <typename ValueT, std::size_t count>
 {
     return *(values.begin() + static_cast<std::ptrdiff_t>(index));
 }
+
+inline bool isAligned(const void* pointer, std::size_t alignment) noexcept
+{
+    return (reinterpret_cast<std::uintptr_t>(pointer) & (alignment - 1)) == 0;
+}
+
 inline int& failureCount() noexcept
 {
     static int count = 0;
@@ -32,6 +39,6 @@ inline void check(bool condition, const char* what)
         ++failureCount();
     }
 }
-}  // namespace allocatorTestSupport
+}  // namespace testSupport
 
 #endif

@@ -1,7 +1,7 @@
 #include <yautils/allocators/blockAllocator.hpp>
 
 #include "allocationProbe.hpp"
-#include "testSupport.hpp"
+#include <testSupport.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -16,8 +16,9 @@
 #include <type_traits>
 #include <utility>
 
-using allocatorTestSupport::arrayAt;
-using allocatorTestSupport::check;
+using testSupport::arrayAt;
+using testSupport::check;
+using testSupport::isAligned;
 using yautils::allocators::BlockAllocator;
 
 namespace
@@ -103,11 +104,6 @@ void releaseAlignedStorage(void* pointer) noexcept
         auto* slot = static_cast<void**>(pointer);
         std::free(slot[-1]);
     }
-}
-
-bool isAligned(const void* pointer, std::size_t alignment) noexcept
-{
-    return (reinterpret_cast<std::uintptr_t>(pointer) & (alignment - 1)) == 0;
 }
 
 template <std::size_t blockBytes, std::size_t alignment, std::size_t blocksPerChunk>
@@ -410,9 +406,9 @@ int main(int argc, char** argv)
     runArenaTests();
     check(allocateArenaFromSecondTranslationUnit(), "arena header links from two translation units");
 
-    if (allocatorTestSupport::failureCount() != 0)
+    if (testSupport::failureCount() != 0)
     {
-        std::cerr << allocatorTestSupport::failureCount() << " failure(s)\n";
+        std::cerr << testSupport::failureCount() << " failure(s)\n";
         return 1;
     }
     return 0;

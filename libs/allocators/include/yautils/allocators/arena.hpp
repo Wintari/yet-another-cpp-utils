@@ -53,6 +53,29 @@ constexpr std::size_t worstFirstBlockPadding(std::size_t headerBytes,
     return headerRemainder == 0 ? arenaAlignment - blockAlignment : arenaAlignment - headerRemainder;
 }
 
+// Preconditions: blockSize >= sizeof(ArenaBlockHeader) and blockAlignment is a non-zero power of two.
+inline std::byte* alignedBlockPayload(std::byte*  base,
+                                      std::size_t blockSize,
+                                      std::size_t blockAlignment,
+                                      std::size_t alignment,
+                                      std::size_t size) noexcept
+{
+    if ((reinterpret_cast<std::uintptr_t>(base) & (blockAlignment - 1)) != 0)
+    {
+        return nullptr;
+    }
+
+    constexpr std::size_t headerBytes        = sizeof(ArenaBlockHeader);
+    const std::size_t     afterHeader        = blockSize - headerBytes;
+    const auto            afterHeaderAddress = reinterpret_cast<std::uintptr_t>(base) + headerBytes;
+    const std::size_t     padding            = alignmentPadding(afterHeaderAddress, alignment);
+    if (padding > afterHeader or size > afterHeader - padding)
+    {
+        return nullptr;
+    }
+    return base + headerBytes + padding;
+}
+
 inline Arena* createArena(std::size_t           blockSize,
                           std::size_t           blockAlignment,
                           void*                 context,
@@ -92,8 +115,11 @@ public:
 
     ~Arena() noexcept = default;
 
+    // alignment must be a non-zero power of two; zero size and allocation failure return nullptr.
     [[nodiscard]] std::byte* allocate(std::size_t size, std::size_t alignment = alignof(std::max_align_t)) noexcept;
 
+    // Returns every retained block except the home block and restores the initial bump position.
+    // Raw pointers returned before reset are invalid.
     void reset() noexcept;
 
     template <typename ValueT, typename... ArgumentsT>
@@ -199,24 +225,16 @@ inline Arena* details::createArena(std::size_t           blockSize,
         return nullptr;
     }
 
-    auto* base = static_cast<std::byte*>(block);
-    if ((reinterpret_cast<std::uintptr_t>(base) & (blockAlignment - 1)) != 0)
+    auto* base         = static_cast<std::byte*>(block);
+    auto* arenaAddress = alignedBlockPayload(base, blockSize, blockAlignment, alignof(Arena), sizeof(Arena));
+    if (arenaAddress == nullptr)
     {
         releaseBlock(context, block);
         return nullptr;
     }
 
-    const auto        afterHeaderAddress = reinterpret_cast<std::uintptr_t>(base) + headerBytes;
-    const std::size_t padding            = alignmentPadding(afterHeaderAddress, alignof(Arena));
-    if (padding > afterHeader or sizeof(Arena) > afterHeader - padding)
-    {
-        releaseBlock(context, block);
-        return nullptr;
-    }
-
-    auto* blockHeader  = ::new(base) ArenaBlockHeader();
-    auto* arenaAddress = base + headerBytes + padding;
-    auto* arena        = ::new(arenaAddress) Arena(
+    auto* blockHeader = ::new(base) ArenaBlockHeader();
+    auto* arena       = ::new(arenaAddress) Arena(
         blockSize,
         blockAlignment,
         arenaAddress + sizeof(Arena),
@@ -225,6 +243,7 @@ inline Arena* details::createArena(std::size_t           blockSize,
     arena->blocks.pushFront(blockHeader);
     return arena;
 }
+
 inline std::byte* Arena::allocate(std::size_t size, std::size_t alignment) noexcept
 {
     if (alignment == 0 or not std::has_single_bit(alignment))
@@ -274,24 +293,15 @@ inline std::byte* Arena::growAndAllocate(std::size_t size, std::size_t alignment
         return nullptr;
     }
 
-    auto* base = static_cast<std::byte*>(block);
-    if ((reinterpret_cast<std::uintptr_t>(base) & (blockAlignmentValue - 1)) != 0)
-    {
-        sourceOperations.releaseBlock(sourceOperations.context, block);
-        return nullptr;
-    }
-
-    const std::size_t afterHeader        = blockSizeValue - headerBytes;
-    const auto        afterHeaderAddress = reinterpret_cast<std::uintptr_t>(base) + headerBytes;
-    const std::size_t padding            = details::alignmentPadding(afterHeaderAddress, alignment);
-    if (padding > afterHeader or size > afterHeader - padding)
+    auto* base   = static_cast<std::byte*>(block);
+    auto* result = details::alignedBlockPayload(base, blockSizeValue, blockAlignmentValue, alignment, size);
+    if (result == nullptr)
     {
         sourceOperations.releaseBlock(sourceOperations.context, block);
         return nullptr;
     }
 
     auto* blockHeader = ::new(base) details::ArenaBlockHeader();
-    auto* result      = base + headerBytes + padding;
     blocks.pushFront(blockHeader);
     cursor = result + size;
     end    = base + blockSizeValue;
