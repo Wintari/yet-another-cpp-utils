@@ -30,11 +30,51 @@ struct ArenaBlockHeader final : intrusive::Link<ArenaBlockHeader>
 using AllocateBlockFunction = void* (*)(void*) noexcept;
 using ReleaseBlockFunction  = void (*)(void*, void*) noexcept;
 
+constexpr std::size_t alignmentPadding(std::size_t address, std::size_t alignment) noexcept
+{
+    const std::size_t remainder = address & (alignment - 1);
+    return remainder == 0 ? 0 : alignment - remainder;
+}
+
+constexpr std::size_t worstFirstBlockPadding(std::size_t headerBytes,
+                                             std::size_t blockAlignment,
+                                             std::size_t arenaAlignment) noexcept
+{
+    if (arenaAlignment <= blockAlignment)
+    {
+        return alignmentPadding(headerBytes, arenaAlignment);
+    }
+    const std::size_t headerRemainder = headerBytes % blockAlignment;
+    return headerRemainder == 0 ? arenaAlignment - blockAlignment : arenaAlignment - headerRemainder;
+}
+
 inline Arena* createArena(std::size_t           blockSize,
                           std::size_t           blockAlignment,
                           void*                 context,
                           AllocateBlockFunction allocateBlock,
                           ReleaseBlockFunction  releaseBlock) noexcept;
+
+template <BlockSource SourceT>
+void* allocateBlockFromSource(void* context) noexcept
+{
+    return static_cast<SourceT*>(context)->allocateBlock();
+}
+
+template <BlockSource SourceT>
+void releaseBlockToSource(void* context, void* block) noexcept
+{
+    static_cast<SourceT*>(context)->releaseBlock(block);
+}
+
+inline void* allocateDefaultArenaBlock(void*) noexcept
+{
+    return ::operator new(defaultArenaBlockSize, std::align_val_t {defaultArenaBlockSize}, std::nothrow);
+}
+
+inline void releaseDefaultArenaBlock(void*, void* block) noexcept
+{
+    ::operator delete(block, std::align_val_t {defaultArenaBlockSize});
+}
 }  // namespace details
 
 class Arena final
@@ -127,31 +167,11 @@ private:
     mutable std::atomic<std::size_t>                   refCount {0};
 };
 
-namespace details
-{
-constexpr std::size_t alignmentPadding(std::size_t address, std::size_t alignment) noexcept
-{
-    const std::size_t remainder = address & (alignment - 1);
-    return remainder == 0 ? 0 : alignment - remainder;
-}
-
-constexpr std::size_t worstFirstBlockPadding(std::size_t headerBytes,
-                                             std::size_t blockAlignment,
-                                             std::size_t arenaAlignment) noexcept
-{
-    if (arenaAlignment <= blockAlignment)
-    {
-        return alignmentPadding(headerBytes, arenaAlignment);
-    }
-    const std::size_t headerRemainder = headerBytes % blockAlignment;
-    return headerRemainder == 0 ? arenaAlignment - blockAlignment : arenaAlignment - headerRemainder;
-}
-
-inline Arena* createArena(std::size_t           blockSize,
-                          std::size_t           blockAlignment,
-                          void*                 context,
-                          AllocateBlockFunction allocateBlock,
-                          ReleaseBlockFunction  releaseBlock) noexcept
+inline Arena* details::createArena(std::size_t           blockSize,
+                                   std::size_t           blockAlignment,
+                                   void*                 context,
+                                   AllocateBlockFunction allocateBlock,
+                                   ReleaseBlockFunction  releaseBlock) noexcept
 {
     if (blockSize == 0 or not std::has_single_bit(blockAlignment) or blockAlignment < alignof(void*) or
         allocateBlock == nullptr or releaseBlock == nullptr)
@@ -203,30 +223,6 @@ inline Arena* createArena(std::size_t           blockSize,
     arena->blocks.pushFront(blockHeader);
     return arena;
 }
-
-template <BlockSource SourceT>
-void* allocateBlockFromSource(void* context) noexcept
-{
-    return static_cast<SourceT*>(context)->allocateBlock();
-}
-
-template <BlockSource SourceT>
-void releaseBlockToSource(void* context, void* block) noexcept
-{
-    static_cast<SourceT*>(context)->releaseBlock(block);
-}
-
-inline void* allocateDefaultArenaBlock(void*) noexcept
-{
-    return ::operator new(defaultArenaBlockSize, std::align_val_t {defaultArenaBlockSize}, std::nothrow);
-}
-
-inline void releaseDefaultArenaBlock(void*, void* block) noexcept
-{
-    ::operator delete(block, std::align_val_t {defaultArenaBlockSize});
-}
-}  // namespace details
-
 inline std::byte* Arena::allocate(std::size_t size, std::size_t alignment) noexcept
 {
     if (alignment == 0 or not std::has_single_bit(alignment))
