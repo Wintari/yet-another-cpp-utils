@@ -1,5 +1,5 @@
-#ifndef YautilsStaticHashHpp
-#define YautilsStaticHashHpp
+#ifndef YautilsStaticHashMapHpp
+#define YautilsStaticHashMapHpp
 
 #include <algorithm>
 #include <array>
@@ -11,11 +11,11 @@
 #include <type_traits>
 #include <utility>
 
-namespace yautils
+namespace yautils::staticHash
 {
 inline constexpr std::size_t maxKeys = 1024;
 
-namespace staticHashDetail
+namespace details
 {
 constexpr std::uint64_t splitMix64(std::uint64_t value) noexcept
 {
@@ -80,26 +80,27 @@ consteval bool validateEntries() noexcept
     if constexpr (not Traits::isEntryArray)
     {
         static_assert(Traits::isEntryArray,
-                      "yautils::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
+                      "yautils::staticHash::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
         return false;
     }
     else
     {
         using KeyT   = Traits::KeyType;
         using ValueT = Traits::ValueType;
+        static_assert(SupportedKey<KeyT>,
+                      "yautils::staticHash::makeMap requires a cv-unqualified unsigned integer key type up to 64 bits, "
+                      "excluding bool");
         static_assert(
-            SupportedKey<KeyT>,
-            "yautils::makeMap requires a cv-unqualified unsigned integer key type up to 64 bits, excluding bool");
-        static_assert(SupportedValue<ValueT>,
-                      "yautils::makeMap values must be default-constructible, copyable and copy-assignable");
-        static_assert(Traits::entryCount <= maxKeys, "yautils::makeMap supports at most maxKeys entries");
+            SupportedValue<ValueT>,
+            "yautils::staticHash::makeMap values must be default-constructible, copyable and copy-assignable");
+        static_assert(Traits::entryCount <= maxKeys, "yautils::staticHash::makeMap supports at most maxKeys entries");
         if constexpr (SupportedKey<KeyT> and SupportedValue<ValueT> and Traits::entryCount <= maxKeys)
         {
-            static_assert(
-                valueOperationsAreConstexpr(ValueT {}, ValueT {}),
-                "yautils::makeMap values must support constexpr default construction, copying and copy assignment");
+            static_assert(valueOperationsAreConstexpr(ValueT {}, ValueT {}),
+                          "yautils::staticHash::makeMap values must support constexpr default construction, copying "
+                          "and copy assignment");
             constexpr bool keysAreDistinct = not hasDuplicateKeys<entries>();
-            static_assert(keysAreDistinct, "yautils::makeMap keys must be distinct");
+            static_assert(keysAreDistinct, "yautils::staticHash::makeMap keys must be distinct");
             return keysAreDistinct;
         }
         else
@@ -374,41 +375,41 @@ template <class EntriesT, BuildPlan plan>
         return Map<EntriesT, plan> {entries};
     }
 }
-}  // namespace staticHashDetail
+}  // namespace details
 
 template <auto entries>
 [[nodiscard]] consteval auto makeMap() noexcept
 {
     using EntriesT = std::remove_cvref_t<decltype(entries)>;
-    using Traits   = staticHashDetail::EntryArrayTraits<EntriesT>;
+    using Traits   = details::EntryArrayTraits<EntriesT>;
     if constexpr (not Traits::isEntryArray)
     {
         static_assert(Traits::isEntryArray,
-                      "yautils::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
-        return staticHashDetail::EmptyMap<unsigned int, unsigned int> {};
+                      "yautils::staticHash::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
+        return details::EmptyMap<unsigned int, unsigned int> {};
     }
     else
     {
         using KeyT   = Traits::KeyType;
         using ValueT = Traits::ValueType;
-        if constexpr (staticHashDetail::validateEntries<entries>())
+        if constexpr (details::validateEntries<entries>())
         {
             if constexpr (Traits::entryCount >= 2)
             {
-                constexpr auto plan = staticHashDetail::buildPlan<entries>();
-                return staticHashDetail::makeTable<EntriesT, plan>(entries);
+                constexpr auto plan = details::buildPlan<entries>();
+                return details::makeTable<EntriesT, plan>(entries);
             }
             else
             {
-                return staticHashDetail::makeTable<EntriesT, staticHashDetail::BuildPlan {}>(entries);
+                return details::makeTable<EntriesT, details::BuildPlan {}>(entries);
             }
         }
         else
         {
-            return staticHashDetail::EmptyMap<KeyT, ValueT> {};
+            return details::EmptyMap<KeyT, ValueT> {};
         }
     }
 }
-}  // namespace yautils
+}  // namespace yautils::staticHash
 
 #endif

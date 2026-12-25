@@ -12,7 +12,7 @@
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
 - [`libs/reflect`](libs/reflect/README.md) — `yautils::fieldsCount`, `yautils::fields`, `yautils::FieldsTuple`, `yautils::FieldType`, `yautils::getField` и `yautils::forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
-- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded lookup; максимум — `yautils::maxKeys` (1024).
+- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::staticHash::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded lookup; максимум — `yautils::staticHash::maxKeys` (1024).
 
 ## Процесс
 
@@ -30,7 +30,7 @@ cmake/cppUtilsConfig.cmake.in    # шаблон пакета для install/find
 CMakeLists.txt                  # cpp_utils_declare_library(...) — декларации библиотек
 libs/expected/                  # expected: include/yautils/expected.hpp
 libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-генератор полевых overloads
-libs/staticHash/                # staticHash: include/yautils/staticHash.hpp
+libs/staticHash/                # staticHash: include/yautils/staticHash/map.hpp
 libs/README.md                  # как добавить под-библиотеку
 ```
 
@@ -52,7 +52,7 @@ libs/README.md                  # как добавить под-библиот�
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash.hpp libs\staticHash\tests\staticHashTests.cpp tests\installConsumer\main.cpp
+clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\map.hpp libs\staticHash\tests\staticHashTests.cpp tests\installConsumer\main.cpp
 clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp
 python runCppcheck.py --build-dir build
 openspec validate --all --store yet-another-cpp-utils
@@ -64,7 +64,7 @@ CI также запускает job `lint` (Ubuntu 24.04) с зафиксиро
 
 Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32`. Значение доступно как `yautils::maxFields`; generated header лежит в build и ставится вместе с библиотекой. Тесты учитывают текущий лимит, а CI дополнительно собирает и проверяет конфигурацию с лимитом 8.
 
-Максимум ключей `staticHash` фиксирован в библиотеке — 1024; он доступен как `yautils::maxKeys`. CMake-настройки `CPP_UTILS_STATIC_HASH_MAX_KEYS` больше нет: при `N > maxKeys` компиляция завершается ошибкой.
+Максимум ключей `staticHash` фиксирован в библиотеке — 1024; он доступен как `yautils::staticHash::maxKeys`. CMake-настройки `CPP_UTILS_STATIC_HASH_MAX_KEYS` больше нет: при `N > maxKeys` компиляция завершается ошибкой.
 
 ## Ссылки
 

@@ -1,9 +1,9 @@
 # staticHash
 
-Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей. Публичный API — `yautils::makeMap` и `yautils::maxKeys` в namespace `yautils`; внутренние детали (`TableLayout`, `BuildPlan`, `Map` и другие) живут в `yautils::staticHashDetail` и не входят в публичный контракт. Для всех размеров N ≥ 2 одна таблица `Map`: `makeMap` выбирает план с минимальным максимумом успешной пробы (`maxProbe`), при возможности уменьшает perfect-таблицу до `2B`/`B`, а lookup всегда проверяет не более `maxProbe` слотов. Runtime-инициализации или аллокаций нет.
+Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей. Публичный API — `yautils::staticHash::makeMap` и `yautils::staticHash::maxKeys` в namespace `yautils::staticHash`; внутренние детали (`TableLayout`, `BuildPlan`, `Map` и другие) живут в `yautils::staticHash::details` и не входят в публичный контракт. Весь публичный API доступен из одного заголовка: `yautils/staticHash/map.hpp`. Для всех размеров N ≥ 2 одна таблица `Map`: `makeMap` выбирает план с минимальным максимумом успешной пробы (`maxProbe`), при возможности уменьшает perfect-таблицу до `2B`/`B`, а lookup всегда проверяет не более `maxProbe` слотов. Runtime-инициализации или аллокаций нет.
 
 ```cpp
-#include "yautils/staticHash.hpp"
+#include "yautils/staticHash/map.hpp"
 
 #include <array>
 #include <cstdint>
@@ -16,7 +16,7 @@ inline constexpr std::array entries {
     std::pair {9U, 900U},
 };
 
-inline constexpr auto table = yautils::makeMap<entries>();
+inline constexpr auto table = yautils::staticHash::makeMap<entries>();
 
 static_assert(table.find(0U) != nullptr and *table.find(0U) == 500U);
 static_assert(table.find(4U) != nullptr and *table.find(4U) == 400U);
@@ -28,7 +28,7 @@ static_assert(table.find(5U) == nullptr);
 - `template <auto entries> [[nodiscard]] consteval auto makeMap() noexcept` — строит таблицу для `entries` типа `std::array<std::pair<KeyT, ValueT>, N>`; массив передаётся non-type template parameter (`makeMap<entries>()`).
 - У таблицы есть `[[nodiscard]] constexpr ValueT const* find(KeyT key) const noexcept`: указатель на значение при попадании и `nullptr` при промахе. Ключ проверяется полностью; unchecked-lookup нет.
 - Тип возвращаемой таблицы зависит от размера и выбранного плана; используй `auto`, например `inline constexpr auto table = ...`. Тип можно передавать по ссылке/через `decltype`, но перечислять его вручную не нужно. Таблица **non-copyable и non-movable**; копировать её бессмысленно.
-- `yautils::maxKeys` — публичная `inline constexpr std::size_t`, жёстко равная `1024`. Лимит задан кодом библиотеки и не настраивается CMake-переменной. `N <= maxKeys`; при `N > maxKeys` — ошибка компиляции с диагностикой, упоминающей `maxKeys`. `N=0` и `N=1` поддерживаются.
+- `yautils::staticHash::maxKeys` — публичная `inline constexpr std::size_t`, жёстко равная `1024`. Лимит задан кодом библиотеки и не настраивается CMake-переменной. `N <= maxKeys`; при `N > maxKeys` — ошибка компиляции с диагностикой, упоминающей `maxKeys`. `N=0` и `N=1` поддерживаются.
 - `KeyT` — беззнаковый целочисленный тип (`std::is_unsigned_v`) не шире 64 бит, кроме `bool`; допустимы все значения, включая `0`.
 - `ValueT` должен быть structural literal-типом: default construction, copy construction и copy assignment должны быть пригодны для constant expression (например, скаляр или агрегат с public-полями; `std::string_view` как NTTP-поле не подходит).
 - **Владение значениями.** Значения остаются в объекте `entries` (template-argument object, статическое хранилище): таблица их **не копирует**. Слоты хранят только `const ValueT*` на соответствующие элементы `entries`, и `find` возвращает указатель на исходное значение, а не на копию. Время жизни значений совпадает со временем жизни template-argument object.
@@ -71,9 +71,9 @@ find_package(cpp_utils CONFIG REQUIRED)
 target_link_libraries(app PRIVATE cpp_utils::staticHash)
 ```
 
-Лимит не является опцией сборки: `yautils::maxKeys` всегда равен 1024. Заголовок самодостаточен — при подключении без CMake-цели не нужно определять никаких макросов. Специальные флаги для seed-поиска не нужны: раскладка должна укладываться в дефолтный лимит Clang 1 048 576 constexpr-шагов. GCC-сборка локально не проверялась.
+Лимит не является опцией сборки: `yautils::staticHash::maxKeys` всегда равен 1024. Заголовок самодостаточен — при подключении без CMake-цели не нужно определять никаких макросов. Специальные флаги для seed-поиска не нужны: раскладка должна укладываться в дефолтный лимит Clang 1 048 576 constexpr-шагов. GCC-сборка локально не проверялась.
 
-Тесты: `libs/staticHash/tests/staticHashTests.cpp` (compile-time и runtime lookup, perfect-успех, bounded lookup с длинной цепочкой, N=65/256/1024, разные ширины ключей, ключ `0` для singleton/perfect/bounded, non-copyable/non-movable asserts, белые ящики `staticHashDetail`: `buildPlan`, `TableLayout` и длинная цепочка через `Map<EntriesT, plan>`) и `tests/compileFail/` (дубликаты, включая дубликат `0`, неподдерживаемые типы, 1025 ключей с диагностикой про `maxKeys`). Запуск: `ctest --test-dir build --output-on-failure`.
+Тесты: `libs/staticHash/tests/staticHashTests.cpp` (compile-time и runtime lookup, perfect-успех, bounded lookup с длинной цепочкой, N=65/256/1024, разные ширины ключей, ключ `0` для singleton/perfect/bounded, non-copyable/non-movable asserts, белые ящики `yautils::staticHash::details`: `buildPlan`, `TableLayout` и длинная цепочка через `Map<EntriesT, plan>`) и `tests/compileFail/` (дубликаты, включая дубликат `0`, неподдерживаемые типы, 1025 ключей с диагностикой про `maxKeys`). Запуск: `ctest --test-dir build --output-on-failure`.
 
 ## Ограничения
 

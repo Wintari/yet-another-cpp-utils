@@ -1,6 +1,6 @@
 #include "yautils/expected.hpp"
 #include "yautils/reflect.hpp"
-#include "yautils/staticHash.hpp"
+#include "yautils/staticHash/map.hpp"
 
 #include <array>
 #include <utility>
@@ -15,7 +15,7 @@ inline constexpr std::array entries {
     std::pair {1U, 10},
     std::pair {2U, 20},
 };
-inline constexpr auto table = yautils::makeMap<entries>();
+inline constexpr auto table = yautils::staticHash::makeMap<entries>();
 
 static_assert(table.find(1U) != nullptr and *table.find(1U) == 10);
 static_assert(yautils::fieldsCount<Payload>() == 2);
