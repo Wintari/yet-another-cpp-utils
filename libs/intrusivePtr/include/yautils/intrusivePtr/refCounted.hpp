@@ -20,7 +20,8 @@ public:
 
     void release() const noexcept
     {
-        static_assert(std::is_final_v<DerivedT>, "RefCounted<DerivedT> requires DerivedT to be final");
+        static_assert(std::is_final_v<DerivedT> or std::has_virtual_destructor_v<DerivedT>,
+                      "RefCounted<DerivedT> requires DerivedT to be final or have a virtual destructor");
         if (refCount.fetch_sub(1, std::memory_order_acq_rel) == 1)
         {
             delete static_cast<const DerivedT*>(this);

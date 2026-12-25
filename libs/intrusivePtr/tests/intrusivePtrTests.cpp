@@ -66,6 +66,25 @@ struct Counted final : yautils::intrusive::RefCounted<Counted>
     ~Counted() noexcept { ++destroyed; }
 };
 
+struct PolymorphicBase : yautils::intrusive::RefCounted<PolymorphicBase>
+{
+    static inline int destroyed = 0;
+
+    PolymorphicBase() noexcept                         = default;
+    PolymorphicBase(const PolymorphicBase&)            = delete;
+    PolymorphicBase& operator=(const PolymorphicBase&) = delete;
+    PolymorphicBase(PolymorphicBase&&)                 = delete;
+    PolymorphicBase& operator=(PolymorphicBase&&)      = delete;
+    virtual ~PolymorphicBase() noexcept { ++destroyed; }
+};
+
+struct PolymorphicDerived final : PolymorphicBase
+{
+    int value;
+
+    explicit PolymorphicDerived(int initialValue) noexcept : value(initialValue) {}
+};
+
 struct Made final : yautils::intrusive::RefCounted<Made>
 {
     static inline int constructions = 0;
@@ -113,6 +132,10 @@ static_assert(not std::is_move_constructible_v<Counted>);
 static_assert(not std::is_copy_assignable_v<Counted>);
 static_assert(not std::is_move_assignable_v<Counted>);
 static_assert(not std::is_nothrow_constructible_v<ThrowingConstructor>);
+static_assert(
+    std::is_convertible_v<yautils::intrusive::Ptr<PolymorphicDerived>, yautils::intrusive::Ptr<PolymorphicBase>>);
+static_assert(
+    not std::is_convertible_v<yautils::intrusive::Ptr<PolymorphicBase>, yautils::intrusive::Ptr<PolymorphicDerived>>);
 
 // NOLINTBEGIN(cert-err52-cpp,modernize-avoid-setjmp-longjmp)
 bool terminatesOnEmptyDeref(bool useArrow)
@@ -255,6 +278,47 @@ void testRefCounted()
     check(Counted::destroyed == 1, "final RefCounted release deletes the derived object once");
 }
 
+void testInheritanceConversion()
+{
+    PolymorphicBase::destroyed = 0;
+    {
+        yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(7));
+        yautils::intrusive::Ptr<PolymorphicBase>    base = derived;
+        derived.reset();
+        check(PolymorphicBase::destroyed == 0, "converting copy keeps the derived object alive");
+        check(base.get() != nullptr, "converted pointer owns the base subobject");
+        base.reset();
+        check(PolymorphicBase::destroyed == 1, "virtual destructor destroys the derived object through the base");
+    }
+    {
+        yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(8));
+        yautils::intrusive::Ptr<PolymorphicBase>    base(std::move(derived));
+        // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+        check(derived.get() == nullptr, "converting move empties the source");
+        base.reset();
+        check(PolymorphicBase::destroyed == 2, "converting move preserves unique ownership");
+    }
+    {
+        yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(9));
+        yautils::intrusive::Ptr<PolymorphicBase>    base;
+        base = derived;
+        derived.reset();
+        check(PolymorphicBase::destroyed == 2 and base.get() != nullptr,
+              "converting copy assignment retains ownership");
+        base.reset();
+        check(PolymorphicBase::destroyed == 3, "converted target is destroyed once");
+    }
+    {
+        yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(10));
+        yautils::intrusive::Ptr<PolymorphicBase>    base;
+        base = std::move(derived);
+        // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+        check(derived.get() == nullptr and base.get() != nullptr, "converting move assignment transfers ownership");
+        base.reset();
+        check(PolymorphicBase::destroyed == 4, "converting move-assigned target is destroyed once");
+    }
+}
+
 void testMake()
 {
     Made::constructions = 0;
@@ -309,6 +373,7 @@ int main()
     testMoveAndSwap();
     testTerminatingAccess();
     testRefCounted();
+    testInheritanceConversion();
     testMake();
     testThreadSafety();
 

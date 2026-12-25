@@ -48,6 +48,24 @@ public:
 
     Ptr(Ptr&& other) noexcept : value(std::exchange(other.value, nullptr)) {}
 
+    template <typename OtherT>
+    requires std::convertible_to<OtherT*, ValueT*>
+    // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor)
+    Ptr(const Ptr<OtherT>& other) noexcept : value(other.get())
+    {
+        if (value != nullptr)
+        {
+            value->addRef();
+        }
+    }
+
+    template <typename OtherT>
+    requires std::convertible_to<OtherT*, ValueT*>
+    // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor, cppcoreguidelines-rvalue-reference-param-not-moved)
+    Ptr(Ptr<OtherT>&& other) noexcept : value(std::exchange(other.value, nullptr))
+    {
+    }
+
     ~Ptr() noexcept { reset(); }
 
     Ptr& operator=(const Ptr& other) noexcept
@@ -67,6 +85,24 @@ public:
             Ptr moved(std::move(other));
             swap(moved);
         }
+        return *this;
+    }
+
+    template <typename OtherT>
+    requires std::convertible_to<OtherT*, ValueT*>
+    Ptr& operator=(const Ptr<OtherT>& other) noexcept
+    {
+        Ptr copy(other);
+        swap(copy);
+        return *this;
+    }
+
+    template <typename OtherT>
+    requires std::convertible_to<OtherT*, ValueT*>
+    Ptr& operator=(Ptr<OtherT>&& other) noexcept
+    {
+        Ptr moved(std::move(other));
+        swap(moved);
         return *this;
     }
 
@@ -105,6 +141,9 @@ public:
     void swap(Ptr& other) noexcept { std::swap(value, other.value); }
 
 private:
+    template <typename>
+    friend class Ptr;
+
     ValueT* value = nullptr;
 };
 }  // namespace yautils::intrusive
