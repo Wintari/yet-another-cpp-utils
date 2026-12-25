@@ -284,9 +284,9 @@ void testInheritanceConversion()
     {
         yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(7));
         yautils::intrusive::Ptr<PolymorphicBase>    base = derived;
+        check(base.get() != nullptr, "converted pointer owns the base subobject");
         derived.reset();
         check(PolymorphicBase::destroyed == 0, "converting copy keeps the derived object alive");
-        check(base.get() != nullptr, "converted pointer owns the base subobject");
         base.reset();
         check(PolymorphicBase::destroyed == 1, "virtual destructor destroys the derived object through the base");
     }
@@ -302,9 +302,9 @@ void testInheritanceConversion()
         yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(9));
         yautils::intrusive::Ptr<PolymorphicBase>    base;
         base = derived;
+        check(base.get() != nullptr, "converting copy assignment acquires the base subobject");
         derived.reset();
-        check(PolymorphicBase::destroyed == 2 and base.get() != nullptr,
-              "converting copy assignment retains ownership");
+        check(PolymorphicBase::destroyed == 2, "converting copy assignment retains ownership");
         base.reset();
         check(PolymorphicBase::destroyed == 3, "converted target is destroyed once");
     }
