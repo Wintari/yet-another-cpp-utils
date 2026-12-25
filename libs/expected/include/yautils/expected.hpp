@@ -22,6 +22,9 @@ inline constexpr UnexpectTag unexpect {};
 template <class ValueT, class ErrorT>
 class Expected;
 
+template <class ErrorT>
+class Unexpected;
+
 namespace details
 {
 template <class ValueT>
@@ -53,6 +56,28 @@ template <class ResultT>
 concept ExpectedVoidResultConstructible =
     ExpectedResultConstructible<ResultT> and requires { typename std::remove_cvref_t<ResultT>::ValueType; } and
     std::same_as<typename std::remove_cvref_t<ResultT>::ValueType, void>;
+
+template <class ValueT>
+inline constexpr bool isUnexpected = false;
+
+template <class ErrorT>
+inline constexpr bool isUnexpected<Unexpected<ErrorT>> = true;
+
+template <class ValueT>
+concept MappedValue =
+    ValueObject<ValueT> and not isExpected<std::remove_cvref_t<ValueT>> and
+    not isUnexpected<std::remove_cvref_t<ValueT>> and not std::same_as<std::remove_cvref_t<ValueT>, UnexpectTag> and
+    not std::same_as<std::remove_cvref_t<ValueT>, std::in_place_t> and
+    std::constructible_from<std::remove_cvref_t<ValueT>, ValueT>;
+
+template <class ErrorResultT>
+concept MappedError =
+    ValueObject<ErrorResultT> and std::constructible_from<std::remove_cvref_t<ErrorResultT>, ErrorResultT>;
+
+[[noreturn]] inline void terminateContractViolation() noexcept
+{
+    std::terminate();
+}
 }  // namespace details
 
 template <class ErrorT>
@@ -88,40 +113,11 @@ private:
 template <class ErrorT>
 Unexpected(ErrorT) -> Unexpected<ErrorT>;
 
-namespace details
-{
-template <class ValueT>
-inline constexpr bool isUnexpected = false;
-
-template <class ErrorT>
-inline constexpr bool isUnexpected<Unexpected<ErrorT>> = true;
-
-template <class ValueT>
-concept MappedValue =
-    ValueObject<ValueT> and not isExpected<std::remove_cvref_t<ValueT>> and
-    not isUnexpected<std::remove_cvref_t<ValueT>> and not std::same_as<std::remove_cvref_t<ValueT>, UnexpectTag> and
-    not std::same_as<std::remove_cvref_t<ValueT>, std::in_place_t> and
-    std::constructible_from<std::remove_cvref_t<ValueT>, ValueT>;
-
-template <class ErrorResultT>
-concept MappedError =
-    ValueObject<ErrorResultT> and std::constructible_from<std::remove_cvref_t<ErrorResultT>, ErrorResultT>;
-
-}  // namespace details
-
 template <class ErrorT>
 [[nodiscard]] constexpr Unexpected<std::decay_t<ErrorT>> makeUnexpected(ErrorT&& error) noexcept
 {
     return Unexpected<std::decay_t<ErrorT>>(std::forward<ErrorT>(error));
 }
-
-namespace details
-{
-[[noreturn]] inline void terminateContractViolation() noexcept
-{
-    std::terminate();
-}
-}  // namespace details
 
 template <class ValueT, class ErrorT>
 class Expected
