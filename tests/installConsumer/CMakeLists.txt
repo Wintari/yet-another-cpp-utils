@@ -10,5 +10,6 @@ target_link_libraries(cppUtilsConsumer PRIVATE
     cpp_utils::reflect
     cpp_utils::staticHash
     cpp_utils::intrusiveContainers
+    cpp_utils::intrusivePtr
 )
 add_test(NAME cppUtilsConsumer COMMAND cppUtilsConsumer)

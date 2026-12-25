@@ -24,7 +24,6 @@ namespace details
 struct AnyValue
 {
     template <class TargetT>
-    // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor): aggregate probing needs implicit conversion
     constexpr operator TargetT() const noexcept
     {
         std::terminate();
