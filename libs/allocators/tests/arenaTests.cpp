@@ -114,13 +114,18 @@ std::size_t offsetInBlock(const void* block, const void* pointer) noexcept
                                     reinterpret_cast<std::uintptr_t>(block));
 }
 
-bool returnsEveryBlockOnce(const RecordingSource& source) noexcept
+bool returnsEveryNonHomeBlockOnce(const RecordingSource& source) noexcept
 {
-    if (source.releaseCalls != source.acquiredCount or source.releasedCount != source.releaseCalls)
+    if (source.acquiredCount == 0)
+    {
+        return source.releaseCalls == 0 and source.releasedCount == 0;
+    }
+    const std::size_t expectedReleases = source.acquiredCount - 1;
+    if (source.releaseCalls != expectedReleases or source.releasedCount != expectedReleases)
     {
         return false;
     }
-    for (std::size_t index = 0; index < source.acquiredCount; ++index)
+    for (std::size_t index = 1; index < source.acquiredCount; ++index)
     {
         std::size_t matches = 0;
         for (std::size_t releasedIndex = 0; releasedIndex < source.releasedCount; ++releasedIndex)
@@ -128,6 +133,13 @@ bool returnsEveryBlockOnce(const RecordingSource& source) noexcept
             matches += arrayAt(source.released, releasedIndex) == arrayAt(source.acquired, index) ? 1U : 0U;
         }
         if (matches != 1)
+        {
+            return false;
+        }
+    }
+    for (std::size_t releasedIndex = 0; releasedIndex < source.releasedCount; ++releasedIndex)
+    {
+        if (arrayAt(source.released, releasedIndex) == arrayAt(source.acquired, 0))
         {
             return false;
         }
@@ -180,7 +192,7 @@ void testArenaCreationAndGeometry()
               "geometry methods are not read during allocation");
     }
 
-    check(returnsEveryBlockOnce(source), "the last owner returns the first block exactly once");
+    check(returnsEveryNonHomeBlockOnce(source), "the last owner retains the sole home block");
     check(allocationProbe::state().allocationCount == 0 and allocationProbe::state().alignedAllocationCount == 0,
           "the source-backed arena adds no global allocations");
 }
@@ -274,7 +286,7 @@ void testArenaAllocationSemantics()
               "arena hot path makes no global allocation");
     }
 
-    check(returnsEveryBlockOnce(source), "arena destruction returns the retained block once");
+    check(returnsEveryNonHomeBlockOnce(source), "arena destruction retains the sole home block");
 }
 
 void testArenaGrowthAndAbandonedTail()
@@ -353,7 +365,7 @@ void testArenaGrowthAndAbandonedTail()
               "all growth keeps the cached source geometry");
     }
 
-    check(returnsEveryBlockOnce(source), "all grown blocks return to the source exactly once");
+    check(returnsEveryNonHomeBlockOnce(source), "all non-home grown blocks return to the source exactly once");
 }
 
 void testArenaImpossibleRequest()
@@ -383,7 +395,7 @@ void testArenaImpossibleRequest()
         check(unchanged == first + 1, "impossible request leaves the bump position unchanged");
     }
 
-    check(returnsEveryBlockOnce(source), "impossible-request arena still returns its block once");
+    check(returnsEveryNonHomeBlockOnce(source), "impossible-request arena retains its home block");
 }
 
 void testArenaRejectsUnusableFreshBlock()
@@ -426,7 +438,7 @@ void testArenaRejectsUnusableFreshBlock()
         }
     }
 
-    check(returnsEveryBlockOnce(source), "rejected candidate is not linked and is returned only once");
+    check(returnsEveryNonHomeBlockOnce(source), "rejected candidate is returned once while the home block is retained");
 }
 
 void testArenaFailedGrowthAndRetry()
@@ -473,7 +485,7 @@ void testArenaFailedGrowthAndRetry()
         }
     }
 
-    check(returnsEveryBlockOnce(source), "failed growth returns all successful blocks exactly once");
+    check(returnsEveryNonHomeBlockOnce(source), "failed growth returns every non-home successful block exactly once");
 }
 
 void testArenaOwnershipAndExactReturn()
@@ -519,10 +531,10 @@ void testArenaOwnershipAndExactReturn()
         check(source.releaseCalls == 0, "later allocation still keeps copies alive");
 
         copy.reset();
-        check(source.releaseCalls == source.acquiredCount, "last owner returns every retained block");
+        check(source.releaseCalls == source.acquiredCount - 1, "last owner returns every non-home block");
     }
 
-    check(returnsEveryBlockOnce(source), "every arena block is returned exactly once");
+    check(returnsEveryNonHomeBlockOnce(source), "every non-home arena block is returned exactly once");
     check(allocationProbe::state().allocationCount == 0 and allocationProbe::state().alignedAllocationCount == 0,
           "custom-source arena ownership makes no auxiliary global allocation");
 }
@@ -586,7 +598,7 @@ void testArenaDefaultSource()
         }
         check(allocationProbe::state().allocationCount == 0, "default growth never uses ordinary new");
     }
-    check(allocationProbe::state().alignedDeallocationCount == 3, "default arena deletes all three blocks");
+    check(allocationProbe::state().alignedDeallocationCount == 2, "default arena deletes only its two non-home blocks");
 }
 
 void testArenaDefaultSourceFailure()
@@ -608,7 +620,7 @@ void testArenaDefaultSourceFailure()
         check(static_cast<bool>(retry), "default arena creation succeeds after the failure");
         check(allocationProbe::state().alignedAllocationCount == 1, "retry acquires its first block");
     }
-    check(allocationProbe::state().alignedDeallocationCount == 1, "retried default arena releases its block");
+    check(allocationProbe::state().alignedDeallocationCount == 0, "retried default arena retains its home block");
 }
 
 void testArenaDoesNotRunUserDestructors()
@@ -635,6 +647,7 @@ void testArenaDoesNotRunUserDestructors()
               "placement construction in arena storage succeeds");
         arena.reset();
         check(NonTrivialObject::destroyed == 0, "arena destruction does not call user object destructors");
+        check(source.releaseCalls == 0, "the home block is retained after arena destruction");
     }
 }
 
@@ -656,10 +669,17 @@ void testBlockAllocatorAsBlockSource()
             }
         }
         check(allocationProbe::state().alignedDeallocationCount == 0,
-              "arena release returns blocks to the live BlockAllocator without deleting chunks");
+              "arena release keeps its home block in the live BlockAllocator without deleting chunks");
         check(allocationProbe::state().alignedAllocationCount == 1, "BlockAllocator supplied a chunk for the arena");
+
+        check(blockSource.allocateBlock() != nullptr, "the free sibling block is still returned by the allocator");
+        check(allocationProbe::state().alignedAllocationCount == 1,
+              "the retained home block is not reused by the allocator");
+        check(blockSource.allocateBlock() != nullptr, "the exhausted allocator grows again");
+        check(allocationProbe::state().alignedAllocationCount == 2,
+              "the allocator cannot reuse its home block because Arena retained it");
     }
-    check(allocationProbe::state().alignedDeallocationCount == 1, "BlockAllocator destroys its chunk afterwards");
+    check(allocationProbe::state().alignedDeallocationCount == 2, "BlockAllocator destroys both chunks afterwards");
 }
 
 }  // namespace

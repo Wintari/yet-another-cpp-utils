@@ -264,10 +264,15 @@ inline void Arena::release() const noexcept
 
     const SourceOperations operations      = sourceOperations;
     auto                   remainingBlocks = std::move(blocks);
+    // Growth pushes new headers at the front, so the oldest block at the tail embeds this Arena.
+    const auto* homeBlock = remainingBlocks.back();
     this->~Arena();
     while (auto* blockHeader = remainingBlocks.popFront())
     {
-        operations.releaseBlock(operations.context, blockHeader);
+        if (blockHeader != homeBlock)
+        {
+            operations.releaseBlock(operations.context, blockHeader);
+        }
     }
 }
 
