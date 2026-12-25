@@ -1,7 +1,6 @@
 #ifndef YautilsAllocatorsArenaHpp
 #define YautilsAllocatorsArenaHpp
 
-#include <atomic>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +13,7 @@
 #include <yautils/allocators/blockSource.hpp>
 #include <yautils/intrusiveContainers/list.hpp>
 #include <yautils/intrusivePtr/ptr.hpp>
+#include <yautils/intrusivePtr/refCounted.hpp>
 
 namespace yautils::allocators
 {
@@ -29,6 +29,11 @@ struct ArenaBlockHeader final : intrusive::Link<ArenaBlockHeader>
 
 using AllocateBlockFunction = void* (*)(void*) noexcept;
 using ReleaseBlockFunction  = void (*)(void*, void*) noexcept;
+
+struct ArenaDeleter
+{
+    void operator()(Arena* arena) const noexcept;
+};
 
 constexpr std::size_t alignmentPadding(std::size_t address, std::size_t alignment) noexcept
 {
@@ -77,7 +82,7 @@ inline void releaseDefaultArenaBlock(void*, void* block) noexcept
 }
 }  // namespace details
 
-class Arena final
+class Arena final : public intrusive::RefCounted<Arena, details::ArenaDeleter>
 {
 public:
     Arena(const Arena&)            = delete;
@@ -125,10 +130,9 @@ public:
         return ::new(static_cast<void*>(storage)) ValueT[count]();
     }
 
-    void addRef() const noexcept;
-    void release() const noexcept;
-
 private:
+    friend struct details::ArenaDeleter;
+
     friend Arena* details::createArena(std::size_t                    blockSize,
                                        std::size_t                    blockAlignment,
                                        void*                          context,
@@ -157,14 +161,12 @@ private:
 
     [[nodiscard]] std::byte* growAndAllocate(std::size_t size, std::size_t alignment) noexcept;
 
-    std::byte* cursor = nullptr;
-    std::byte* end    = nullptr;
-    // Ptr invokes release() through a const Arena; its final call detaches this list before destruction.
-    mutable intrusive::List<details::ArenaBlockHeader> blocks;
-    std::size_t                                        blockSizeValue      = 0;
-    std::size_t                                        blockAlignmentValue = 0;
-    SourceOperations                                   sourceOperations;
-    mutable std::atomic<std::size_t>                   refCount {0};
+    std::byte*                                 cursor = nullptr;
+    std::byte*                                 end    = nullptr;
+    intrusive::List<details::ArenaBlockHeader> blocks;
+    std::size_t                                blockSizeValue      = 0;
+    std::size_t                                blockAlignmentValue = 0;
+    SourceOperations                           sourceOperations;
 };
 
 inline Arena* details::createArena(std::size_t           blockSize,
@@ -296,21 +298,11 @@ inline std::byte* Arena::growAndAllocate(std::size_t size, std::size_t alignment
     return result;
 }
 
-inline void Arena::addRef() const noexcept
+inline void details::ArenaDeleter::operator()(Arena* arena) const noexcept
 {
-    refCount.fetch_add(1, std::memory_order_relaxed);
-}
-
-inline void Arena::release() const noexcept
-{
-    if (refCount.fetch_sub(1, std::memory_order_acq_rel) != 1)
-    {
-        return;
-    }
-
-    const SourceOperations operations      = sourceOperations;
-    auto                   remainingBlocks = std::move(blocks);
-    this->~Arena();
+    const auto operations      = arena->sourceOperations;
+    auto       remainingBlocks = std::move(arena->blocks);
+    arena->~Arena();
     while (auto* blockHeader = remainingBlocks.popFront())
     {
         operations.releaseBlock(operations.context, blockHeader);

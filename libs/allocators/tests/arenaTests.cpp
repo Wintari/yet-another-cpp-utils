@@ -1103,6 +1103,8 @@ int runArenaTerminationProbe(const char* mode)
     return 1;
 }
 
+using ArenaRefCountedBase = yautils::intrusive::RefCounted<Arena, yautils::allocators::details::ArenaDeleter>;
+static_assert(std::derived_from<Arena, ArenaRefCountedBase>);
 static_assert(std::is_class_v<Arena>);
 static_assert(not std::is_copy_constructible_v<Arena>);
 static_assert(not std::is_move_constructible_v<Arena>);
