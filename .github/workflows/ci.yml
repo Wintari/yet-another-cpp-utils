@@ -73,6 +73,21 @@ jobs:
           libs/intrusivePtr/include/yautils/intrusivePtr/ptr.hpp
           libs/intrusivePtr/include/yautils/intrusivePtr/refCounted.hpp
           libs/intrusivePtr/tests/intrusivePtrTests.cpp
+          libs/allocators/include/yautils/allocators/blockSource.hpp
+          libs/allocators/include/yautils/allocators/blockAllocator.hpp
+          libs/allocators/include/yautils/allocators/arena.hpp
+          libs/allocators/tests/allocationProbe.hpp
+          libs/allocators/tests/testSupport.hpp
+          libs/allocators/tests/blockAllocatorTests.cpp
+          libs/allocators/tests/arenaTests.cpp
+          libs/allocators/tests/arenaSecondTranslationUnit.cpp
+          libs/allocators/tests/compileFail/alignmentNotPowerOfTwo.cpp
+          libs/allocators/tests/compileFail/zeroAlignment.cpp
+          libs/allocators/tests/compileFail/alignmentRoundingOverflow.cpp
+          libs/allocators/tests/compileFail/alignmentTooSmall.cpp
+          libs/allocators/tests/compileFail/blockBytesTooSmall.cpp
+          libs/allocators/tests/compileFail/geometryOverflow.cpp
+          libs/allocators/tests/compileFail/zeroBlocksPerChunk.cpp
           tests/installConsumer/main.cpp
       - name: Run clang-tidy
         run: >
@@ -82,6 +97,9 @@ jobs:
           libs/staticHash/tests/staticHashTests.cpp
           libs/intrusiveContainers/tests/intrusiveContainersTests.cpp
           libs/intrusivePtr/tests/intrusivePtrTests.cpp
+          libs/allocators/tests/blockAllocatorTests.cpp
+          libs/allocators/tests/arenaTests.cpp
+          libs/allocators/tests/arenaSecondTranslationUnit.cpp
           --warnings-as-errors=*
       - name: Run cppcheck
         run: python3 runCppcheck.py --build-dir build

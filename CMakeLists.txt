@@ -9,6 +9,7 @@ cpp_utils_declare_library(reflect)
 cpp_utils_declare_library(staticHash)
 cpp_utils_declare_library(intrusiveContainers)
 cpp_utils_declare_library(intrusivePtr)
+cpp_utils_declare_library(allocators REQUIRES intrusiveContainers intrusivePtr)
 
 cpp_utils_resolve()
 cpp_utils_install_package()
@@ -18,7 +19,8 @@ if(BUILD_TESTING
    AND TARGET cpp_utils_reflect
    AND TARGET cpp_utils_staticHash
    AND TARGET cpp_utils_intrusiveContainers
-   AND TARGET cpp_utils_intrusivePtr)
+   AND TARGET cpp_utils_intrusivePtr
+   AND TARGET cpp_utils_allocators)
   add_test(
     NAME cpp_utils_install_consumer
     COMMAND "${CMAKE_COMMAND}"

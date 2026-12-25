@@ -1,6 +1,6 @@
 # yet-another-cpp-utils
 
-> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash`, интрузивные контейнеры `intrusiveContainers` и интрузивный умный указатель `intrusivePtr`.
+> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash`, интрузивные контейнеры `intrusiveContainers`, интрузивный умный указатель `intrusivePtr`, блочный аллокатор и arena `allocators`.
 
 | | |
 |---|---|
@@ -15,6 +15,7 @@
 - [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::staticHash::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded lookup; максимум — `yautils::staticHash::maxKeys` (1024).
 - [`libs/intrusiveContainers`](libs/intrusiveContainers/README.md) — интрузивный односвязный список `yautils::intrusive::List`, а также `Stack` и `Queue` поверх него: ссылки хранятся в самих элементах, контейнеры не владеют элементами и не выделяют память.
 - [`libs/intrusivePtr`](libs/intrusivePtr/README.md) — `yautils::intrusive::Ptr<ValueT>`, атомарный CRTP-счётчик `RefCounted<DerivedT>` и `make<ValueT>(...)`: владение без control block и отдельных аллокаций.
+- [`libs/allocators`](libs/allocators/README.md) — `yautils::allocators::BlockAllocator<...>` с явным выравниванием и LIFO-повтором, нетемплейная bump-arena, concept `BlockSource` и `makeArena`.
 
 ## Процесс
 
@@ -35,6 +36,7 @@ libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-�
 libs/staticHash/                # staticHash: include/yautils/staticHash/map.hpp
 libs/intrusiveContainers/       # intrusiveContainers: include/yautils/intrusiveContainers/{link,list,stack,queue}.hpp
 libs/intrusivePtr/              # intrusivePtr: include/yautils/intrusivePtr/{ptr,refCounted}.hpp
+libs/allocators/                 # allocators: include/yautils/allocators/{blockAllocator,blockSource,arena}.hpp
 libs/README.md                  # как добавить под-библиотеку
 ```
 
@@ -56,8 +58,8 @@ libs/README.md                  # как добавить под-библиот�
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\map.hpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\include\yautils\intrusiveContainers\link.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\list.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\stack.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\queue.hpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp libs\intrusivePtr\include\yautils\intrusivePtr\ptr.hpp libs\intrusivePtr\include\yautils\intrusivePtr\refCounted.hpp libs\intrusivePtr\tests\intrusivePtrTests.cpp tests\installConsumer\main.cpp
-clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp libs\intrusivePtr\tests\intrusivePtrTests.cpp
+clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\map.hpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\include\yautils\intrusiveContainers\link.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\list.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\stack.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\queue.hpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp libs\intrusivePtr\include\yautils\intrusivePtr\ptr.hpp libs\intrusivePtr\include\yautils\intrusivePtr\refCounted.hpp libs\intrusivePtr\tests\intrusivePtrTests.cpp libs\allocators\include\yautils\allocators\blockSource.hpp libs\allocators\include\yautils\allocators\blockAllocator.hpp libs\allocators\include\yautils\allocators\arena.hpp libs\allocators\tests\allocationProbe.hpp libs\allocators\tests\testSupport.hpp libs\allocators\tests\blockAllocatorTests.cpp libs\allocators\tests\arenaTests.cpp libs\allocators\tests\arenaSecondTranslationUnit.cpp libs\allocators\tests\compileFail\alignmentNotPowerOfTwo.cpp libs\allocators\tests\compileFail\zeroAlignment.cpp libs\allocators\tests\compileFail\alignmentRoundingOverflow.cpp libs\allocators\tests\compileFail\alignmentTooSmall.cpp libs\allocators\tests\compileFail\blockBytesTooSmall.cpp libs\allocators\tests\compileFail\geometryOverflow.cpp libs\allocators\tests\compileFail\zeroBlocksPerChunk.cpp tests\installConsumer\main.cpp
+clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp libs\intrusivePtr\tests\intrusivePtrTests.cpp libs\allocators\tests\blockAllocatorTests.cpp libs\allocators\tests\arenaTests.cpp libs\allocators\tests\arenaSecondTranslationUnit.cpp
 python runCppcheck.py --build-dir build
 openspec validate --all --store yet-another-cpp-utils
 ```
