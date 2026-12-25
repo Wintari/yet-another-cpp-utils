@@ -47,7 +47,7 @@ public:
 
     void pushFront(ValueT* value) noexcept
     {
-        detail::validateNodeType<ValueT>();
+        details::validateNodeType<ValueT>();
         if (value == nullptr)
         {
             std::terminate();
@@ -65,7 +65,7 @@ public:
 
     void pushBack(ValueT* value) noexcept
     {
-        detail::validateNodeType<ValueT>();
+        details::validateNodeType<ValueT>();
         if (value == nullptr)
         {
             std::terminate();
@@ -111,7 +111,7 @@ public:
         {
             return nullptr;
         }
-        detail::validateNodeType<ValueT>();
+        details::validateNodeType<ValueT>();
         return static_cast<Link<ValueT>*>(value)->nextValue;
     }
 
@@ -122,7 +122,7 @@ public:
         {
             return nullptr;
         }
-        detail::validateNodeType<ValueT>();
+        details::validateNodeType<ValueT>();
         return static_cast<const Link<ValueT>*>(value)->nextValue;
     }
 
