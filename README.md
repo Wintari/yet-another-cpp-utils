@@ -23,7 +23,7 @@
 
 ## Цель
 
-Общий дом для небольших независимых C++20-библиотек и CMake-каркаса. API строится на C++20 concepts, без исключений и RTTI: все операции noexcept, библиотеки компилируются с `-fno-exceptions -fno-rtti`, нарушение предусловия вызывает `std::terminate`. Имена: camelCase для функций, переменных, файлов и папок; CamelCase для типов; value-параметры шаблонов — camelCase; snake_case запрещён. Исключения — конвенционные имена инструментов (`CMakeLists.txt`, `README.md`, OpenSpec change-id и т.п.).
+Общий дом для небольших независимых C++20-библиотек и CMake-каркаса. API строится на C++20 concepts, без исключений и RTTI: все операции noexcept, библиотеки компилируются с `-fno-exceptions -fno-rtti`, нарушение предусловия вызывает `std::terminate`. Имена: camelCase для функций, переменных, файлов и папок; CamelCase для типов; value-параметры шаблонов — camelCase; snake_case запрещён. Заголовки проекта `yautils/...` подключаются через угловые скобки: `#include <yautils/...>`. Исключения — конвенционные имена инструментов (`CMakeLists.txt`, `README.md`, OpenSpec change-id и т.п.).
 
 ## Структура
 

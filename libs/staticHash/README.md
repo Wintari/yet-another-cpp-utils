@@ -3,7 +3,7 @@
 Header-only compile-time неизменяемая map для беззнаковых целочисленных ключей. Публичный API — `yautils::staticHash::makeMap` и `yautils::staticHash::maxKeys` в namespace `yautils::staticHash`; внутренние детали (`TableLayout`, `BuildPlan`, `Map` и другие) живут в `yautils::staticHash::details` и не входят в публичный контракт. Весь публичный API доступен из одного заголовка: `yautils/staticHash/map.hpp`. Для всех размеров N ≥ 2 одна таблица `Map`: `makeMap` выбирает план с минимальным максимумом успешной пробы (`maxProbe`), при возможности уменьшает perfect-таблицу до `2B`/`B`, а lookup всегда проверяет не более `maxProbe` слотов. Runtime-инициализации или аллокаций нет.
 
 ```cpp
-#include "yautils/staticHash/map.hpp"
+#include <yautils/staticHash/map.hpp>
 
 #include <array>
 #include <cstdint>

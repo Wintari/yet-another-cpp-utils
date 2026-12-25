@@ -5,7 +5,7 @@
 #include <exception>
 #include <utility>
 
-#include "yautils/intrusiveContainers/link.hpp"
+#include <yautils/intrusiveContainers/link.hpp>
 
 namespace yautils::intrusive
 {

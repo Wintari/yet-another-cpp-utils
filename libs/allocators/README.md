@@ -7,8 +7,8 @@ Header-only библиотека блочного и bump-аллоцирован
 - `arena.hpp` — нетемплейная `Arena`, `makeArena(...)`, `makeArena()` и `defaultArenaBlockSize`.
 
 ```cpp
-#include "yautils/allocators/arena.hpp"
-#include "yautils/allocators/blockAllocator.hpp"
+#include <yautils/allocators/arena.hpp>
+#include <yautils/allocators/blockAllocator.hpp>
 
 int main()
 {
@@ -60,8 +60,8 @@ int main()
 ### Пример: `BlockAllocator` как источник `Arena`
 
 ```cpp
-#include "yautils/allocators/blockAllocator.hpp"
-#include "yautils/allocators/arena.hpp"
+#include <yautils/allocators/blockAllocator.hpp>
+#include <yautils/allocators/arena.hpp>
 
 #include <new>
 

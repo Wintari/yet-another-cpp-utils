@@ -1,4 +1,4 @@
-#include "yautils/allocators/arena.hpp"
+#include <yautils/allocators/arena.hpp>
 
 bool allocateArenaFromSecondTranslationUnit() noexcept
 {

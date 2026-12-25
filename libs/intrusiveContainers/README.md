@@ -8,8 +8,8 @@ Header-only интрузивные контейнеры в namespace `yautils::i
 - `queue.hpp` — `Queue<ValueT>`, FIFO-адаптер над `List`.
 
 ```cpp
-#include "yautils/intrusiveContainers/link.hpp"
-#include "yautils/intrusiveContainers/queue.hpp"
+#include <yautils/intrusiveContainers/link.hpp>
+#include <yautils/intrusiveContainers/queue.hpp>
 
 struct Entry : yautils::intrusive::Link<Entry>
 {

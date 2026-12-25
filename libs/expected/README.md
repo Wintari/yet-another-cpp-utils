@@ -3,7 +3,7 @@
 Минималистичная header-only реализация `expected` для C++20 в namespace `yautils`, вдохновлённая tl::expected. Без исключений: все операции `noexcept`, библиотека собирается с `-fno-exceptions -fno-rtti`.
 
 ```cpp
-#include "yautils/expected.hpp"
+#include <yautils/expected.hpp>
 
 yautils::Expected<int, const char*> parse(bool ok)
 {
