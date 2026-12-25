@@ -63,7 +63,7 @@ jobs:
           libs/expected/tests/expectedTests.cpp
           libs/reflect/include/yautils/reflect.hpp
           libs/reflect/tests/reflectTests.cpp
-          libs/staticHash/include/yautils/staticHash.hpp
+          libs/staticHash/include/yautils/staticHash/map.hpp
           libs/staticHash/tests/staticHashTests.cpp
           libs/intrusiveContainers/include/yautils/intrusiveContainers/link.hpp
           libs/intrusiveContainers/include/yautils/intrusiveContainers/list.hpp

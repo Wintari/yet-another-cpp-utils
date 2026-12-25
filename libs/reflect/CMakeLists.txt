@@ -7,8 +7,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/generateFields.cmake")
 
 set(reflectGeneratedIncludeDir "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
-set(reflectGeneratedFields "${reflectGeneratedIncludeDir}/yautils/detail/reflectFields.hpp")
-file(MAKE_DIRECTORY "${reflectGeneratedIncludeDir}/yautils/detail")
+set(reflectGeneratedFields "${reflectGeneratedIncludeDir}/yautils/details/reflectFields.hpp")
+file(MAKE_DIRECTORY "${reflectGeneratedIncludeDir}/yautils/details")
 execute_process(
     COMMAND "${CMAKE_COMMAND}"
             "-DOUTPUT=${reflectGeneratedFields}"
@@ -53,4 +53,4 @@ endif()
 
 cpp_utils_install(reflect)
 install(FILES "${reflectGeneratedFields}"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/yautils/detail")
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/yautils/details")

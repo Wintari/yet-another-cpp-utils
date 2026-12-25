@@ -1,7 +1,7 @@
 #ifndef YautilsReflectHpp
 #define YautilsReflectHpp
 
-#include <yautils/detail/reflectFields.hpp>
+#include <yautils/details/reflectFields.hpp>
 
 #include <cstddef>
 #include <exception>
@@ -19,7 +19,7 @@ inline constexpr std::size_t maxFields = YAUTILS_REFLECT_MAX_FIELDS;
 
 #undef YAUTILS_REFLECT_MAX_FIELDS
 
-namespace reflectDetail
+namespace details
 {
 struct AnyValue
 {
@@ -156,13 +156,13 @@ constexpr void forEachFieldIndexImpl(VisitorT& visitor, std::index_sequence<indi
     (static_cast<void>(visitor(std::integral_constant<std::size_t, indices> {})), ...);
 }
 
-}  // namespace reflectDetail
+}  // namespace details
 
 template <class BodyT>
 [[nodiscard]] consteval std::size_t fieldsCount() noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
-    using Info = reflectDetail::BodyInfo<Body>;
+    using Info = details::BodyInfo<Body>;
     static_assert(Info::isClassAggregate, "yautils::fieldsCount requires a non-union class aggregate type");
     static_assert(Info::countWithinLimit,
                   "yautils::fieldsCount supports at most maxFields fields; configure CPP_UTILS_REFLECT_MAX_FIELDS");
@@ -179,11 +179,11 @@ template <class BodyT>
 {
     using Body           = std::remove_cvref_t<BodyT>;
     constexpr auto count = fieldsCount<Body>();
-    return reflectDetail::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
+    return details::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
 }
 
 template <class BodyT>
-using FieldsTuple = reflectDetail::FieldsTupleOf<decltype(fields(std::declval<BodyT&>()))>::Type;
+using FieldsTuple = details::FieldsTupleOf<decltype(fields(std::declval<BodyT&>()))>::Type;
 
 template <std::size_t index, class BodyT>
 [[nodiscard]] constexpr decltype(auto) getField(BodyT&& body) noexcept
@@ -207,7 +207,7 @@ template <class BodyT, class VisitorT>
 constexpr void forEachFieldIndex(VisitorT&& visitor) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
-    reflectDetail::forEachFieldIndexImpl(visitor, std::make_index_sequence<fieldsCount<Body>()> {});
+    details::forEachFieldIndexImpl(visitor, std::make_index_sequence<fieldsCount<Body>()> {});
 }
 
 }  // namespace yautils
