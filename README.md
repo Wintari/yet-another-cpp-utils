@@ -38,6 +38,7 @@ libs/intrusiveContainers/       # intrusiveContainers: include/yautils/intrusive
 libs/intrusivePtr/              # intrusivePtr: include/yautils/intrusivePtr/{ptr,refCounted}.hpp
 libs/allocators/                 # allocators: include/yautils/allocators/{blockAllocator,blockSource,arena}.hpp
 libs/README.md                  # как добавить под-библиотеку
+benchmarks/                     # воспроизводимый замер BlockAllocator + Arena vs new/delete
 ```
 
 В code-репозитории нет `openspec/`, спек и changes: работа с ИИ и OpenSpec ведётся из контейнера проекта `projects/yet-another-cpp-utils/`, где лежат `AGENTS.md` и `spec/`. Команды OpenSpec запускай с `--store yet-another-cpp-utils`.
@@ -71,6 +72,10 @@ CI также запускает job `lint` (Ubuntu 24.04) с зафиксиро
 Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32`. Значение доступно как `yautils::maxFields`; generated header лежит в build и ставится вместе с библиотекой. Тесты учитывают текущий лимит, а CI дополнительно собирает и проверяет конфигурацию с лимитом 8.
 
 Максимум ключей `staticHash` фиксирован в библиотеке — 1024; он доступен как `yautils::staticHash::maxKeys`. CMake-настройки `CPP_UTILS_STATIC_HASH_MAX_KEYS` больше нет: при `N > maxKeys` компиляция завершается ошибкой.
+
+## Бенчмарк
+
+[`benchmarks/README.md`](benchmarks/README.md) — замер обработки одного сообщения: `BlockAllocator` + `Arena` против `new/delete`, методика, два графика на одном полотне и CSV со статистикой.
 
 ## Ссылки
 
