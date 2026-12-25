@@ -70,6 +70,10 @@ jobs:
           libs/intrusiveContainers/include/yautils/intrusiveContainers/stack.hpp
           libs/intrusiveContainers/include/yautils/intrusiveContainers/queue.hpp
           libs/intrusiveContainers/tests/intrusiveContainersTests.cpp
+          libs/intrusivePtr/include/yautils/intrusivePtr/ptr.hpp
+          libs/intrusivePtr/include/yautils/intrusivePtr/refCounted.hpp
+          libs/intrusivePtr/include/yautils/intrusivePtr/make.hpp
+          libs/intrusivePtr/tests/intrusivePtrTests.cpp
           tests/installConsumer/main.cpp
       - name: Run clang-tidy
         run: >
@@ -78,6 +82,7 @@ jobs:
           libs/reflect/tests/reflectTests.cpp
           libs/staticHash/tests/staticHashTests.cpp
           libs/intrusiveContainers/tests/intrusiveContainersTests.cpp
+          libs/intrusivePtr/tests/intrusivePtrTests.cpp
           --warnings-as-errors=*
       - name: Run cppcheck
         run: python3 runCppcheck.py --build-dir build

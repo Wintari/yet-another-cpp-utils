@@ -1,0 +1,107 @@
+#ifndef YautilsIntrusivePtrPtrHpp
+#define YautilsIntrusivePtrPtrHpp
+
+#include <concepts>
+#include <cstddef>
+#include <exception>
+#include <type_traits>
+#include <utility>
+
+namespace yautils::intrusive
+{
+namespace details
+{
+template <typename ValueT>
+concept PtrTarget = requires(ValueT* value) {
+                        { value->addRef() } noexcept;
+                        { value->release() } noexcept;
+                    } and std::is_nothrow_destructible_v<ValueT>;
+}  // namespace details
+
+template <typename ValueT>
+class Ptr
+{
+    static_assert(details::PtrTarget<ValueT>,
+                  "Ptr requires public noexcept addRef/release and a public noexcept destructor");
+
+public:
+    Ptr() noexcept = default;
+
+    explicit Ptr(ValueT* value) noexcept : value(value)
+    {
+        if (value != nullptr)
+        {
+            value->addRef();
+        }
+    }
+
+    explicit Ptr(std::nullptr_t) noexcept {}
+
+    Ptr(const Ptr& other) noexcept : value(other.value)
+    {
+        if (value != nullptr)
+        {
+            value->addRef();
+        }
+    }
+
+    Ptr(Ptr&& other) noexcept : value(std::exchange(other.value, nullptr)) {}
+
+    ~Ptr() noexcept { reset(); }
+
+    Ptr& operator=(const Ptr& other) noexcept
+    {
+        Ptr copy(other);
+        swap(copy);
+        return *this;
+    }
+
+    Ptr& operator=(Ptr&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Ptr moved(std::move(other));
+            swap(moved);
+        }
+        return *this;
+    }
+
+    void reset() noexcept
+    {
+        if (value != nullptr)
+        {
+            ValueT* old = std::exchange(value, nullptr);
+            old->release();
+        }
+    }
+
+    [[nodiscard]] ValueT* get() const noexcept { return value; }
+
+    [[nodiscard]] ValueT& operator*() const noexcept
+    {
+        if (value == nullptr)
+        {
+            std::terminate();
+        }
+        return *value;
+    }
+
+    [[nodiscard]] ValueT* operator->() const noexcept
+    {
+        if (value == nullptr)
+        {
+            std::terminate();
+        }
+        return value;
+    }
+
+    [[nodiscard]] explicit operator bool() const noexcept { return value != nullptr; }
+
+    void swap(Ptr& other) noexcept { std::swap(value, other.value); }
+
+private:
+    ValueT* value = nullptr;
+};
+}  // namespace yautils::intrusive
+
+#endif

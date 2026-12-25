@@ -1,6 +1,8 @@
 #include "yautils/expected.hpp"
 #include "yautils/intrusiveContainers/link.hpp"
 #include "yautils/intrusiveContainers/queue.hpp"
+#include "yautils/intrusivePtr/make.hpp"
+#include "yautils/intrusivePtr/refCounted.hpp"
 #include "yautils/reflect.hpp"
 #include "yautils/staticHash/map.hpp"
 
@@ -16,6 +18,13 @@ struct Payload
 struct IntrusiveItem : yautils::intrusive::Link<IntrusiveItem>
 {
     explicit IntrusiveItem(int initialValue) noexcept : value(initialValue) {}
+
+    int value;
+};
+
+struct IntrusivePtrPayload final : yautils::intrusive::RefCounted<IntrusivePtrPayload>
+{
+    explicit IntrusivePtrPayload(int initialValue) noexcept : value(initialValue) {}
 
     int value;
 };
@@ -44,5 +53,11 @@ int main()
     const bool containersOk = queue.front() == &intrusiveFirst and queue.back() == &intrusiveSecond and
                               queue.pop() == &intrusiveFirst and queue.front() == &intrusiveSecond;
 
-    return mapped.hasValue() and mapped.value() == 42 and payload.first == 42 and containersOk ? 0 : 1;
+    auto intrusiveValue = yautils::intrusive::make<IntrusivePtrPayload>(7);
+    auto intrusiveCopy  = intrusiveValue;
+    intrusiveValue.reset();
+    const bool pointerOk =
+        intrusiveCopy.get() != nullptr and intrusiveCopy->value == 7 and not static_cast<bool>(intrusiveValue);
+
+    return mapped.hasValue() and mapped.value() == 42 and payload.first == 42 and containersOk and pointerOk ? 0 : 1;
 }
