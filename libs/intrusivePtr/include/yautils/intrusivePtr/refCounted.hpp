@@ -3,11 +3,13 @@
 
 #include <atomic>
 #include <cstddef>
+#include <memory>
 #include <type_traits>
+#include <utility>
 
 namespace yautils::intrusive
 {
-template <typename DerivedT>
+template <typename DerivedT, typename DeleterT = std::default_delete<DerivedT>>
 class RefCounted
 {
 public:
@@ -24,17 +26,29 @@ public:
                       "RefCounted<DerivedT> requires DerivedT to be final or have a virtual destructor");
         if (refCount.fetch_sub(1, std::memory_order_acq_rel) == 1)
         {
-            delete static_cast<const DerivedT*>(this);
+            if constexpr (std::is_same_v<DeleterT, std::default_delete<DerivedT>>)
+            {
+                delete static_cast<const DerivedT*>(this);
+            }
+            else
+            {
+                static_assert(std::is_nothrow_invocable_v<DeleterT&, DerivedT*>,
+                              "RefCounted deleter must be noexcept-invocable with DerivedT*");
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): release() is const, deleters take DerivedT*
+                deleter(const_cast<DerivedT*>(static_cast<const DerivedT*>(this)));
+            }
         }
     }
 
 private:
     friend DerivedT;
 
-    RefCounted() noexcept  = default;
+    RefCounted() noexcept = default;
+    explicit RefCounted(DeleterT deleterValue) noexcept : deleter(std::move(deleterValue)) {}
     ~RefCounted() noexcept = default;
 
-    mutable std::atomic<std::size_t> refCount {0};
+    mutable std::atomic<std::size_t>       refCount {0};
+    [[no_unique_address]] mutable DeleterT deleter {};
 };
 }  // namespace yautils::intrusive
 

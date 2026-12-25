@@ -4,6 +4,7 @@
 #   cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 #   clang-tidy -p build path/to/file.cpp
 # For CI add: --warnings-as-errors=*
+# Intrusive ownership and moved-from-empty tests intentionally violate assumptions of these checks.
 Checks: >
   -*,
   clang-analyzer-*,
@@ -27,7 +28,14 @@ Checks: >
   -readability-function-cognitive-complexity,
   -readability-identifier-length,
   -readability-magic-numbers,
-  -readability-named-parameter
+  -readability-named-parameter,
+  -bugprone-use-after-move,
+  -clang-analyzer-cplusplus.Move,
+  -clang-analyzer-cplusplus.NewDelete,
+  -cppcoreguidelines-explicit-constructor,
+  -cppcoreguidelines-no-malloc,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-rvalue-reference-param-not-moved
 
 WarningsAsErrors: ''
 HeaderFilterRegex: '.*'

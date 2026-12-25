@@ -42,7 +42,6 @@ public:
     {
         if (value != nullptr)
         {
-            // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDelete): addRef retains the shared target
             value->addRef();
         }
     }
@@ -51,7 +50,6 @@ public:
 
     template <typename OtherT>
     requires std::convertible_to<OtherT*, ValueT*>
-    // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor)
     Ptr(const Ptr<OtherT>& other) noexcept : value(other.get())
     {
         if (value != nullptr)
@@ -62,7 +60,6 @@ public:
 
     template <typename OtherT>
     requires std::convertible_to<OtherT*, ValueT*>
-    // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor, cppcoreguidelines-rvalue-reference-param-not-moved)
     Ptr(Ptr<OtherT>&& other) noexcept : value(std::exchange(other.value, nullptr))
     {
     }
@@ -133,7 +130,6 @@ public:
         {
             std::terminate();
         }
-        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDelete): operator-> returns a borrowed pointer
         return value;
     }
 
@@ -152,7 +148,6 @@ template <typename ValueT, typename... ArgumentsT>
 requires details::PtrTarget<ValueT> and std::is_nothrow_constructible_v<ValueT, ArgumentsT...>
 [[nodiscard]] Ptr<ValueT> make(ArgumentsT&&... arguments) noexcept
 {
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     auto* value = new(std::nothrow) ValueT(std::forward<ArgumentsT>(arguments)...);
     if (value == nullptr)
     {

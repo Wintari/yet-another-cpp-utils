@@ -22,7 +22,6 @@ std::size_t& allocationCount()
 void* operator new(std::size_t size)
 {
     ++allocationCount();
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory, cppcoreguidelines-no-malloc): replacement global allocator
     if (void* memory = std::malloc(size == 0 ? 1 : size))
     {
         return memory;
@@ -37,7 +36,6 @@ void* operator new[](std::size_t size)
 
 void operator delete(void* memory) noexcept
 {
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory, cppcoreguidelines-no-malloc): replacement global deallocator
     std::free(memory);
 }
 
@@ -211,18 +209,18 @@ void testMoveSemantics()
     source.pushBack(&second);
     List              moved(std::move(source));
     const std::size_t movedFromSize =
-        source.size();  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is specified
+        source.size();
     check(source.empty() and movedFromSize == 0,
-          "moved-from list is empty");  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+          "moved-from list is empty");
     check(moved.front() == &first and moved.back() == &second and moved.size() == 2, "move keeps the sequence");
 
     List destination;
     destination.pushBack(&third);
     destination = std::move(moved);
     const std::size_t assignedFromSize =
-        moved.size();  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is specified
+        moved.size();
     check(moved.empty() and assignedFromSize == 0,
-          "move assignment empties its source");  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+          "move assignment empties its source");
     check(destination.front() == &first and destination.back() == &second and destination.size() == 2,
           "move assignment replaces the destination sequence");
 }
@@ -249,7 +247,6 @@ void testStackAdapter()
     source.push(&first);
     source.push(&second);
     Stack moved(std::move(source));
-    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is specified
     check(source.empty() and moved.top() == &second and moved.size() == 2, "moving a stack keeps LIFO order");
 }
 
@@ -277,7 +274,6 @@ void testQueueAdapter()
     source.push(&first);
     source.push(&second);
     Queue moved(std::move(source));
-    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is specified
     check(source.empty() and moved.front() == &first and moved.back() == &second and moved.size() == 2,
           "moving a queue keeps FIFO order");
 }

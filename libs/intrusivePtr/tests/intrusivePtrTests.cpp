@@ -2,11 +2,12 @@
 #include "yautils/intrusivePtr/refCounted.hpp"
 
 #include <atomic>
-#include <csetjmp>
 #include <cstddef>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <new>
+#include <string_view>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -84,6 +85,39 @@ struct PolymorphicDerived final : PolymorphicBase
     explicit PolymorphicDerived(int initialValue) noexcept : value(initialValue) {}
 };
 
+struct CustomValue;
+
+struct CountingDeleter
+{
+    int* calls = nullptr;
+
+    void operator()(CustomValue* value) const noexcept;
+};
+
+struct CustomValue final : yautils::intrusive::RefCounted<CustomValue, CountingDeleter>
+{
+    static inline int destroyed = 0;
+    int               value;
+
+    explicit CustomValue(CountingDeleter deleter, int initialValue) noexcept
+        : yautils::intrusive::RefCounted<CustomValue, CountingDeleter>(deleter)
+        , value(initialValue)
+    {
+    }
+
+    CustomValue(const CustomValue&)            = delete;
+    CustomValue& operator=(const CustomValue&) = delete;
+    CustomValue(CustomValue&&)                 = delete;
+    CustomValue& operator=(CustomValue&&)      = delete;
+    ~CustomValue() noexcept { ++destroyed; }
+};
+
+void CountingDeleter::operator()(CustomValue* value) const noexcept
+{
+    ++*calls;
+    delete value;
+}
+
 struct Made final : yautils::intrusive::RefCounted<Made>
 {
     static inline int constructions = 0;
@@ -95,8 +129,7 @@ struct Made final : yautils::intrusive::RefCounted<Made>
 
 struct ThrowingConstructor final : yautils::intrusive::RefCounted<ThrowingConstructor>
 {
-    // NOLINTNEXTLINE(modernize-use-equals-default)
-    ThrowingConstructor() noexcept(false) {}
+    ThrowingConstructor() noexcept(false) { std::terminate(); }
 };
 
 struct FailingAllocation final : yautils::intrusive::RefCounted<FailingAllocation>
@@ -136,30 +169,6 @@ static_assert(
 static_assert(
     not std::is_convertible_v<yautils::intrusive::Ptr<PolymorphicBase>, yautils::intrusive::Ptr<PolymorphicDerived>>);
 
-// NOLINTBEGIN(cert-err52-cpp,modernize-avoid-setjmp-longjmp)
-bool terminatesOnEmptyDeref(bool useArrow)
-{
-    static std::jmp_buf                   jumpBuffer;
-    const auto                            previous = std::set_terminate([]() noexcept { std::longjmp(jumpBuffer, 1); });
-    yautils::intrusive::Ptr<ManualTarget> empty;
-    if (setjmp(jumpBuffer) == 0)
-    {
-        if (useArrow)
-        {
-            static_cast<void>(empty.operator->());
-        }
-        else
-        {
-            static_cast<void>(*empty);
-        }
-        std::set_terminate(previous);
-        return false;
-    }
-    std::set_terminate(previous);
-    return true;
-}
-// NOLINTEND(cert-err52-cpp,modernize-avoid-setjmp-longjmp)
-
 void testEmptyPointer()
 {
     yautils::intrusive::Ptr<ManualTarget> empty;
@@ -174,8 +183,7 @@ void testEmptyPointer()
 void testRawPointerAndCopy()
 {
     ManualTarget::destroyed = 0;
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-    auto* raw = new ManualTarget(7);
+    auto* raw               = new ManualTarget(7);
     check(raw->references == 0, "target starts with zero references");
 
     {
@@ -220,19 +228,16 @@ void testCopyAssignmentAndSelfAssignment()
 
 void testMoveAndSwap()
 {
-    ManualTarget::destroyed = 0;
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+    ManualTarget::destroyed                   = 0;
     auto*                                 raw = new ManualTarget(11);
     yautils::intrusive::Ptr<ManualTarget> source(raw);
 
     yautils::intrusive::Ptr<ManualTarget> moved(std::move(source));
-    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
     check(source.get() == nullptr and not static_cast<bool>(source), "move construction empties the source");
     check(moved.get() == raw and raw->references == 1, "move construction transfers the reference unchanged");
 
     yautils::intrusive::Ptr<ManualTarget> assigned;
     assigned = std::move(moved);
-    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
     check(moved.get() == nullptr, "move assignment empties the source");
     check(assigned.get() == raw and raw->references == 1, "move assignment transfers the reference unchanged");
     assigned = std::move(assigned);
@@ -242,7 +247,6 @@ void testMoveAndSwap()
     yautils::intrusive::Ptr<ManualTarget> second(new ManualTarget(13));
     const auto*                           firstRaw = first.get();
     second                                         = std::move(first);
-    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
     check(second.get() == firstRaw and firstRaw->references == 1 and first.get() == nullptr,
           "move assignment handles a non-empty destination");
     check(ManualTarget::destroyed == 1, "move assignment releases the old destination exactly once");
@@ -260,12 +264,6 @@ void testMoveAndSwap()
     check(ManualTarget::destroyed == 4, "moved and swapped targets are destroyed once");
 }
 
-void testTerminatingAccess()
-{
-    check(terminatesOnEmptyDeref(false), "dereferencing an empty Ptr terminates");
-    check(terminatesOnEmptyDeref(true), "arrow access on an empty Ptr terminates");
-}
-
 void testRefCounted()
 {
     Counted::destroyed = 0;
@@ -275,6 +273,21 @@ void testRefCounted()
     check(Counted::destroyed == 0 and second->value == 9, "RefCounted object stays alive while one copy remains");
     second.reset();
     check(Counted::destroyed == 1, "final RefCounted release deletes the derived object once");
+}
+
+void testCustomDeleter()
+{
+    CustomValue::destroyed = 0;
+    int calls              = 0;
+    {
+        yautils::intrusive::Ptr<CustomValue> value(new CustomValue(CountingDeleter {&calls}, 42));
+        yautils::intrusive::Ptr<CustomValue> copy = value;
+        value.reset();
+        check(calls == 0, "custom deleter is not called while a reference remains");
+        copy.reset();
+        check(calls == 1, "custom deleter is called once on the final release");
+        check(CustomValue::destroyed == 1, "custom deleter destroys the object once");
+    }
 }
 
 void testInheritanceConversion()
@@ -292,7 +305,6 @@ void testInheritanceConversion()
     {
         yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(8));
         yautils::intrusive::Ptr<PolymorphicBase>    base(std::move(derived));
-        // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
         check(derived.get() == nullptr, "converting move empties the source");
         base.reset();
         check(PolymorphicBase::destroyed == 2, "converting move preserves unique ownership");
@@ -311,7 +323,6 @@ void testInheritanceConversion()
         yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(10));
         yautils::intrusive::Ptr<PolymorphicBase>    base;
         base = std::move(derived);
-        // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
         check(derived.get() == nullptr and base.get() != nullptr, "converting move assignment transfers ownership");
         base.reset();
         check(PolymorphicBase::destroyed == 4, "converting move-assigned target is destroyed once");
@@ -364,14 +375,33 @@ void testThreadSafety()
 }
 }  // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc == 2)
+    {
+        const std::string_view mode(argv[1]);
+        if (mode == "--expect-terminate-deref" or mode == "--expect-terminate-arrow")
+        {
+            std::set_terminate([]() noexcept { std::_Exit(0); });
+            yautils::intrusive::Ptr<ManualTarget> empty;
+            if (mode == "--expect-terminate-arrow")
+            {
+                static_cast<void>(empty.operator->());
+            }
+            else
+            {
+                static_cast<void>(*empty);
+            }
+            return 1;
+        }
+    }
+
     testEmptyPointer();
     testRawPointerAndCopy();
     testCopyAssignmentAndSelfAssignment();
     testMoveAndSwap();
-    testTerminatingAccess();
     testRefCounted();
+    testCustomDeleter();
     testInheritanceConversion();
     testMake();
     testThreadSafety();
