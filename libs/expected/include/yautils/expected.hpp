@@ -22,7 +22,7 @@ inline constexpr UnexpectTag unexpect {};
 template <class ValueT, class ErrorT>
 class Expected;
 
-namespace detail
+namespace details
 {
 template <class ValueT>
 inline constexpr bool isExpected = false;
@@ -53,7 +53,7 @@ template <class ResultT>
 concept ExpectedVoidResultConstructible =
     ExpectedResultConstructible<ResultT> and requires { typename std::remove_cvref_t<ResultT>::ValueType; } and
     std::same_as<typename std::remove_cvref_t<ResultT>::ValueType, void>;
-}  // namespace detail
+}  // namespace details
 
 template <class ErrorT>
 class Unexpected
@@ -88,7 +88,7 @@ private:
 template <class ErrorT>
 Unexpected(ErrorT) -> Unexpected<ErrorT>;
 
-namespace detail
+namespace details
 {
 template <class ValueT>
 inline constexpr bool isUnexpected = false;
@@ -107,7 +107,7 @@ template <class ErrorResultT>
 concept MappedError =
     ValueObject<ErrorResultT> and std::constructible_from<std::remove_cvref_t<ErrorResultT>, ErrorResultT>;
 
-}  // namespace detail
+}  // namespace details
 
 template <class ErrorT>
 [[nodiscard]] constexpr Unexpected<std::decay_t<ErrorT>> makeUnexpected(ErrorT&& error) noexcept
@@ -115,13 +115,13 @@ template <class ErrorT>
     return Unexpected<std::decay_t<ErrorT>>(std::forward<ErrorT>(error));
 }
 
-namespace detail
+namespace details
 {
 [[noreturn]] inline void terminateContractViolation() noexcept
 {
     std::terminate();
 }
-}  // namespace detail
+}  // namespace details
 
 template <class ValueT, class ErrorT>
 class Expected
@@ -149,8 +149,8 @@ public:
 
     template <class OtherValueT>
     requires(not std::same_as<std::remove_cvref_t<OtherValueT>, Expected>) and
-            (not detail::isExpected<std::remove_cvref_t<OtherValueT>>) and
-            (not detail::isUnexpected<std::remove_cvref_t<OtherValueT>>) and
+            (not details::isExpected<std::remove_cvref_t<OtherValueT>>) and
+            (not details::isUnexpected<std::remove_cvref_t<OtherValueT>>) and
             (not std::same_as<std::remove_cvref_t<OtherValueT>, std::in_place_t>) and
             (not std::same_as<std::remove_cvref_t<OtherValueT>, UnexpectTag>) and
             std::constructible_from<ValueT, OtherValueT>
@@ -319,7 +319,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ValueT&> and detail::MappedValue<std::invoke_result_t<FuncT, ValueT&>> and
+    requires std::invocable<FuncT, ValueT&> and details::MappedValue<std::invoke_result_t<FuncT, ValueT&>> and
              std::constructible_from<ErrorT, ErrorT&>
     constexpr auto map(FuncT&& f) & noexcept
     {
@@ -328,7 +328,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ValueT&> and
-             detail::MappedValue<std::invoke_result_t<FuncT, const ValueT&>> and
+             details::MappedValue<std::invoke_result_t<FuncT, const ValueT&>> and
              std::constructible_from<ErrorT, const ErrorT&>
     constexpr auto map(FuncT&& f) const& noexcept
     {
@@ -336,7 +336,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ValueT&&> and detail::MappedValue<std::invoke_result_t<FuncT, ValueT&&>> and
+    requires std::invocable<FuncT, ValueT&&> and details::MappedValue<std::invoke_result_t<FuncT, ValueT&&>> and
              std::constructible_from<ErrorT, ErrorT>
     constexpr auto map(FuncT&& f) && noexcept
     {
@@ -345,7 +345,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ValueT&&> and
-             detail::MappedValue<std::invoke_result_t<FuncT, const ValueT&&>> and
+             details::MappedValue<std::invoke_result_t<FuncT, const ValueT&&>> and
              std::constructible_from<ErrorT, const ErrorT>
     constexpr auto map(FuncT&& f) const&& noexcept
     {
@@ -353,7 +353,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&>> and
+    requires std::invocable<FuncT, ErrorT&> and details::MappedError<std::invoke_result_t<FuncT, ErrorT&>> and
              std::constructible_from<ValueT, ValueT&>
     constexpr auto mapError(FuncT&& f) & noexcept
     {
@@ -362,7 +362,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&> and
-             detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&>> and
+             details::MappedError<std::invoke_result_t<FuncT, const ErrorT&>> and
              std::constructible_from<ValueT, const ValueT&>
     constexpr auto mapError(FuncT&& f) const& noexcept
     {
@@ -370,7 +370,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&&>> and
+    requires std::invocable<FuncT, ErrorT&&> and details::MappedError<std::invoke_result_t<FuncT, ErrorT&&>> and
              std::constructible_from<ValueT, ValueT>
     constexpr auto mapError(FuncT&& f) && noexcept
     {
@@ -379,7 +379,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&&> and
-             detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&&>> and
+             details::MappedError<std::invoke_result_t<FuncT, const ErrorT&&>> and
              std::constructible_from<ValueT, const ValueT>
     constexpr auto mapError(FuncT&& f) const&& noexcept
     {
@@ -388,7 +388,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ValueT&> and
-             detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT, ValueT&>, ErrorT&>
+             details::ExpectedErrorConstructible<std::invoke_result_t<FuncT, ValueT&>, ErrorT&>
     constexpr auto andThen(FuncT&& f) & noexcept
     {
         return andThenImpl(*this, std::forward<FuncT>(f));
@@ -396,7 +396,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ValueT&> and
-             detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT, const ValueT&>, const ErrorT&>
+             details::ExpectedErrorConstructible<std::invoke_result_t<FuncT, const ValueT&>, const ErrorT&>
     constexpr auto andThen(FuncT&& f) const& noexcept
     {
         return andThenImpl(*this, std::forward<FuncT>(f));
@@ -404,7 +404,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ValueT&&> and
-             detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT, ValueT&&>, ErrorT&&>
+             details::ExpectedErrorConstructible<std::invoke_result_t<FuncT, ValueT&&>, ErrorT&&>
     constexpr auto andThen(FuncT&& f) && noexcept
     {
         return andThenImpl(std::move(*this), std::forward<FuncT>(f));
@@ -412,7 +412,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ValueT&&> and
-             detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT, const ValueT&&>, const ErrorT&&>
+             details::ExpectedErrorConstructible<std::invoke_result_t<FuncT, const ValueT&&>, const ErrorT&&>
     constexpr auto andThen(FuncT&& f) const&& noexcept
     {
         return andThenImpl(std::move(*this), std::forward<FuncT>(f));
@@ -420,7 +420,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ErrorT&> and
-             detail::ExpectedValueConstructible<std::invoke_result_t<FuncT, ErrorT&>, ValueT&>
+             details::ExpectedValueConstructible<std::invoke_result_t<FuncT, ErrorT&>, ValueT&>
     constexpr auto orElse(FuncT&& f) & noexcept
     {
         return orElseImpl(*this, std::forward<FuncT>(f));
@@ -428,7 +428,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&> and
-             detail::ExpectedValueConstructible<std::invoke_result_t<FuncT, const ErrorT&>, const ValueT&>
+             details::ExpectedValueConstructible<std::invoke_result_t<FuncT, const ErrorT&>, const ValueT&>
     constexpr auto orElse(FuncT&& f) const& noexcept
     {
         return orElseImpl(*this, std::forward<FuncT>(f));
@@ -436,7 +436,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ErrorT&&> and
-             detail::ExpectedValueConstructible<std::invoke_result_t<FuncT, ErrorT&&>, ValueT&&>
+             details::ExpectedValueConstructible<std::invoke_result_t<FuncT, ErrorT&&>, ValueT&&>
     constexpr auto orElse(FuncT&& f) && noexcept
     {
         return orElseImpl(std::move(*this), std::forward<FuncT>(f));
@@ -444,7 +444,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&&> and
-             detail::ExpectedValueConstructible<std::invoke_result_t<FuncT, const ErrorT&&>, const ValueT&&>
+             details::ExpectedValueConstructible<std::invoke_result_t<FuncT, const ErrorT&&>, const ValueT&&>
     constexpr auto orElse(FuncT&& f) const&& noexcept
     {
         return orElseImpl(std::move(*this), std::forward<FuncT>(f));
@@ -506,14 +506,14 @@ private:
     {
         if (not hasValue())
         {
-            detail::terminateContractViolation();
+            details::terminateContractViolation();
         }
     }
     constexpr void ensureHasError() const noexcept
     {
         if (hasValue())
         {
-            detail::terminateContractViolation();
+            details::terminateContractViolation();
         }
     }
 
@@ -604,7 +604,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::MappedValue<std::invoke_result_t<FuncT>> and
+    requires std::invocable<FuncT> and details::MappedValue<std::invoke_result_t<FuncT>> and
              std::constructible_from<ErrorT, ErrorT&>
     constexpr auto map(FuncT&& f) & noexcept
     {
@@ -612,7 +612,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::MappedValue<std::invoke_result_t<FuncT>> and
+    requires std::invocable<FuncT> and details::MappedValue<std::invoke_result_t<FuncT>> and
              std::constructible_from<ErrorT, const ErrorT&>
     constexpr auto map(FuncT&& f) const& noexcept
     {
@@ -620,7 +620,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::MappedValue<std::invoke_result_t<FuncT>> and
+    requires std::invocable<FuncT> and details::MappedValue<std::invoke_result_t<FuncT>> and
              std::constructible_from<ErrorT, ErrorT>
     constexpr auto map(FuncT&& f) && noexcept
     {
@@ -628,7 +628,7 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::MappedValue<std::invoke_result_t<FuncT>> and
+    requires std::invocable<FuncT> and details::MappedValue<std::invoke_result_t<FuncT>> and
              std::constructible_from<ErrorT, const ErrorT>
     constexpr auto map(FuncT&& f) const&& noexcept
     {
@@ -636,56 +636,56 @@ public:
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&>>
+    requires std::invocable<FuncT, ErrorT&> and details::MappedError<std::invoke_result_t<FuncT, ErrorT&>>
     constexpr auto mapError(FuncT&& f) & noexcept
     {
         return mapErrorImpl(*this, std::forward<FuncT>(f));
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, const ErrorT&> and detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&>>
+    requires std::invocable<FuncT, const ErrorT&> and details::MappedError<std::invoke_result_t<FuncT, const ErrorT&>>
     constexpr auto mapError(FuncT&& f) const& noexcept
     {
         return mapErrorImpl(*this, std::forward<FuncT>(f));
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, ErrorT&&> and detail::MappedError<std::invoke_result_t<FuncT, ErrorT&&>>
+    requires std::invocable<FuncT, ErrorT&&> and details::MappedError<std::invoke_result_t<FuncT, ErrorT&&>>
     constexpr auto mapError(FuncT&& f) && noexcept
     {
         return mapErrorImpl(std::move(*this), std::forward<FuncT>(f));
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT, const ErrorT&&> and detail::MappedError<std::invoke_result_t<FuncT, const ErrorT&&>>
+    requires std::invocable<FuncT, const ErrorT&&> and details::MappedError<std::invoke_result_t<FuncT, const ErrorT&&>>
     constexpr auto mapError(FuncT&& f) const&& noexcept
     {
         return mapErrorImpl(std::move(*this), std::forward<FuncT>(f));
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, ErrorT&>
+    requires std::invocable<FuncT> and details::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, ErrorT&>
     constexpr auto andThen(FuncT&& f) & noexcept
     {
         return andThenImpl(*this, std::forward<FuncT>(f));
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, const ErrorT&>
+    requires std::invocable<FuncT> and details::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, const ErrorT&>
     constexpr auto andThen(FuncT&& f) const& noexcept
     {
         return andThenImpl(*this, std::forward<FuncT>(f));
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, ErrorT&&>
+    requires std::invocable<FuncT> and details::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, ErrorT&&>
     constexpr auto andThen(FuncT&& f) && noexcept
     {
         return andThenImpl(std::move(*this), std::forward<FuncT>(f));
     }
 
     template <class FuncT>
-    requires std::invocable<FuncT> and detail::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, const ErrorT&&>
+    requires std::invocable<FuncT> and details::ExpectedErrorConstructible<std::invoke_result_t<FuncT>, const ErrorT&&>
     constexpr auto andThen(FuncT&& f) const&& noexcept
     {
         return andThenImpl(std::move(*this), std::forward<FuncT>(f));
@@ -693,7 +693,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ErrorT&> and
-             detail::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, ErrorT&>> and
+             details::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, ErrorT&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&>>>
     constexpr auto orElse(FuncT&& f) & noexcept
     {
@@ -702,7 +702,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&> and
-             detail::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, const ErrorT&>> and
+             details::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, const ErrorT&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&>>>
     constexpr auto orElse(FuncT&& f) const& noexcept
     {
@@ -711,7 +711,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, ErrorT&&> and
-             detail::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, ErrorT&&>> and
+             details::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, ErrorT&&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, ErrorT&&>>>
     constexpr auto orElse(FuncT&& f) && noexcept
     {
@@ -720,7 +720,7 @@ public:
 
     template <class FuncT>
     requires std::invocable<FuncT, const ErrorT&&> and
-             detail::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, const ErrorT&&>> and
+             details::ExpectedVoidResultConstructible<std::invoke_result_t<FuncT, const ErrorT&&>> and
              std::default_initializable<std::remove_cvref_t<std::invoke_result_t<FuncT, const ErrorT&&>>>
     constexpr auto orElse(FuncT&& f) const&& noexcept
     {
@@ -780,14 +780,14 @@ private:
     {
         if (not hasValue())
         {
-            detail::terminateContractViolation();
+            details::terminateContractViolation();
         }
     }
     constexpr void ensureHasError() const noexcept
     {
         if (hasValue())
         {
-            detail::terminateContractViolation();
+            details::terminateContractViolation();
         }
     }
 
