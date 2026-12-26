@@ -57,8 +57,8 @@ def summarize(values: np.ndarray) -> dict[str, float]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", nargs="+", type=Path, help="Benchmark sample CSV files")
-    parser.add_argument("--output", type=Path, default=HERE / "results" / "messageAllocationBenchmark.png")
-    parser.add_argument("--summary", type=Path, default=HERE / "results" / "messageAllocationBenchmarkSummary.csv")
+    parser.add_argument("--output", type=Path, default=HERE.parent / "build" / "benchmarkResults" / "messageAllocationBenchmark.png")
+    parser.add_argument("--summary", type=Path, default=HERE.parent / "build" / "benchmarkResults" / "messageAllocationBenchmarkSummary.csv")
     args = parser.parse_args()
 
     samples: dict[str, list[np.ndarray]] = {name: [] for name in STRATEGIES}

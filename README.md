@@ -75,7 +75,7 @@ CI также запускает job `lint` (Ubuntu 24.04) с зафиксиро
 
 ## Бенчмарк
 
-[`benchmarks/README.md`](benchmarks/README.md) — замер обработки одного сообщения: `BlockAllocator` + `Arena` против `new/delete`, методика, два графика на одном полотне и CSV со статистикой.
+[`benchmarks/README.md`](benchmarks/README.md) — замер обработки одного сообщения: `BlockAllocator` + `Arena` против `new/delete`, методика и сводка; график и CSV генерируются локально в `build/benchmarkResults/` и в репозиторий не входят.
 
 ## Ссылки
 

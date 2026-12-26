@@ -30,9 +30,7 @@
 | BlockAllocator → Arena + reset() | 2.511 | 2.323 ± 0.259 | 2.103 | 2.673 | 4.735 | 7.035 | 145.65 |
 | new / delete | 35.668 | 35.480 ± 2.351 | 31.294 | 49.492 | 62.594 | 87.116 | 1309.56 |
 
-Средний цикл new/delete в **15.27×** дольше, чем через BlockAllocator + Arena. По графику: слева средний цикл с 95% ДИ по 24 средним раундов, справа хвосты. `max` чувствителен к отдельным паузам ОС; основной вывод опирается на среднее и p99/p99.9.
-
-![Два графика на одном полотне](results/messageAllocationBenchmark.png)
+Средний цикл new/delete в **15.27×** дольше, чем через BlockAllocator + Arena. `max` чувствителен к отдельным паузам ОС; основной вывод опирается на среднее и p99/p99.9. Сгенерированный график и CSV в репозиторий не коммитятся.
 
 Машина: Intel Core i5-12400, Windows, TSC ≈ 2.496 ГГц; запуски закреплялись за CPU 8, 4 и 7. Значения относятся к этой машине, а не являются аппаратным порогом.
 
@@ -53,4 +51,4 @@ python benchmarks/plotMessageAllocationBenchmark.py `
   build/messageAllocationBenchmarkSamplesRun3.csv
 ```
 
-Скрипт перезаписывает `results/messageAllocationBenchmark.png` и `results/messageAllocationBenchmarkSummary.csv`. Нужны Python с numpy и matplotlib. Сырые CSV в репозиторий не входят — их создаёт бенчмарк.
+Скрипт перезаписывает `build/benchmarkResults/messageAllocationBenchmark.png` и `build/benchmarkResults/messageAllocationBenchmarkSummary.csv` (каталог `build/` игнорируется git). Нужны Python с numpy и matplotlib. Сырые CSV, график и сводка в репозиторий не входят.

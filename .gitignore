@@ -17,3 +17,6 @@ Thumbs.db
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Legacy benchmark results directory
+benchmarks/results/
