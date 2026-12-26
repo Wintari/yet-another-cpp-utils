@@ -85,7 +85,7 @@ public:
     constexpr Unexpected(Unexpected&&) noexcept                 = default;
     constexpr Unexpected& operator=(const Unexpected&) noexcept = default;
     constexpr Unexpected& operator=(Unexpected&&) noexcept      = default;
-    constexpr ~Unexpected()                                     = default;
+    constexpr ~Unexpected() noexcept                            = default;
 
     template <typename OtherErrorT>
     requires std::constructible_from<ErrorT, OtherErrorT> and
@@ -136,7 +136,7 @@ public:
     constexpr Expected(Expected&&) noexcept                 = default;
     constexpr Expected& operator=(const Expected&) noexcept = default;
     constexpr Expected& operator=(Expected&&) noexcept      = default;
-    ~Expected()                                             = default;
+    ~Expected() noexcept                                    = default;
 
     template <typename OtherValueT>
     requires(not std::same_as<std::remove_cvref_t<OtherValueT>, Expected>) and
@@ -455,7 +455,8 @@ private:
             std::remove_cvref_t<std::invoke_result_t<FuncT, decltype(std::get<1>(std::forward<SelfT>(self).storage))>>;
         if (self.hasValue())
         {
-            return Expected<ValueT, OtherErrorT>(std::get<0>(std::forward<SelfT>(self).storage));
+            // Tagged construction avoids matching a wrapper-like ValueT as an Unexpected error.
+            return Expected<ValueT, OtherErrorT>(std::in_place, std::get<0>(std::forward<SelfT>(self).storage));
         }
         return Expected<ValueT, OtherErrorT>(
             unexpect,
@@ -481,7 +482,8 @@ private:
             std::remove_cvref_t<std::invoke_result_t<FuncT, decltype(std::get<1>(std::forward<SelfT>(self).storage))>>;
         if (self.hasValue())
         {
-            return ResultT(std::get<0>(std::forward<SelfT>(self).storage));
+            // Tagged construction preserves the value even when ValueT itself is an Expected or an Unexpected.
+            return ResultT(std::in_place, std::get<0>(std::forward<SelfT>(self).storage));
         }
         return std::invoke(std::forward<FuncT>(f), std::get<1>(std::forward<SelfT>(self).storage));
     }
@@ -520,7 +522,7 @@ public:
     constexpr Expected(Expected&&) noexcept                 = default;
     constexpr Expected& operator=(const Expected&) noexcept = default;
     constexpr Expected& operator=(Expected&&) noexcept      = default;
-    ~Expected()                                             = default;
+    ~Expected() noexcept                                    = default;
 
     template <typename... ArgumentsT>
     requires std::constructible_from<ErrorT, ArgumentsT...>

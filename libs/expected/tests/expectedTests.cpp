@@ -41,6 +41,16 @@ struct Immobile
     ~Immobile()                          = default;
 };
 
+struct ThrowingDestructor
+{
+    ThrowingDestructor()                                     = default;
+    ThrowingDestructor(const ThrowingDestructor&)            = default;
+    ThrowingDestructor(ThrowingDestructor&&)                 = default;
+    ThrowingDestructor& operator=(const ThrowingDestructor&) = default;
+    ThrowingDestructor& operator=(ThrowingDestructor&&)      = default;
+    ~ThrowingDestructor() noexcept(false)                    = default;
+};
+
 static_assert(std::convertible_to<int, yautils::Expected<int, std::string>>);
 static_assert(not std::constructible_from<yautils::Expected<int, std::string>, std::string>);
 static_assert(std::constructible_from<yautils::Expected<int, std::string>, std::in_place_t, int>);
@@ -49,6 +59,9 @@ static_assert(not std::is_default_constructible_v<yautils::Expected<NoDefault, s
 static_assert(std::is_move_constructible_v<yautils::Expected<MoveOnly, int>>);
 static_assert(not std::is_copy_constructible_v<yautils::Expected<MoveOnly, int>>);
 static_assert(std::constructible_from<yautils::Expected<int, std::string>, yautils::Unexpected<std::string>>);
+static_assert(std::is_nothrow_destructible_v<yautils::Expected<ThrowingDestructor, int>>);
+static_assert(std::is_nothrow_destructible_v<yautils::Expected<void, ThrowingDestructor>>);
+static_assert(std::is_nothrow_destructible_v<yautils::Unexpected<ThrowingDestructor>>);
 template <class ValueT>
 concept AcceptsVoidMap = requires(ValueT x) { x.map([](int) {}); };
 
@@ -435,6 +448,63 @@ void testSwap()
     check(not a.hasValue() and a.error() == "error", "swap moves error into a");
     check(b.hasValue() and b.value() == 1, "swap moves value into b");
 }
+
+void testWrapperLikeValuePreservation()
+{
+    using yautils::Expected;
+    using yautils::Unexpected;
+    using yautils::UnexpectTag;
+    using UnexpectedValueExpected = Expected<Unexpected<int>, int>;
+
+    auto makeUnexpectedSuccess = []
+    {
+        return UnexpectedValueExpected(std::in_place, 5);
+    };
+    auto checkUnexpectedResult = [](const auto& result)
+    {
+        check(result.hasValue(), "mapError/orElse keeps the Unexpected value in the success state");
+        check(result.hasValue() and result.value().error() == 5, "mapError/orElse preserves the Unexpected value");
+    };
+
+    {
+        auto source = makeUnexpectedSuccess();
+        checkUnexpectedResult(source.mapError([](int) { return 7; }));
+        checkUnexpectedResult(source.orElse([](int) { return UnexpectedValueExpected(std::in_place, 11); }));
+    }
+    {
+        const auto source = makeUnexpectedSuccess();
+        checkUnexpectedResult(source.mapError([](int) { return 7; }));
+        checkUnexpectedResult(source.orElse([](int) { return UnexpectedValueExpected(std::in_place, 11); }));
+    }
+    {
+        checkUnexpectedResult(makeUnexpectedSuccess().mapError([](int) { return 7; }));
+        checkUnexpectedResult(
+            makeUnexpectedSuccess().orElse([](int) { return UnexpectedValueExpected(std::in_place, 11); }));
+    }
+    {
+        const auto source = makeUnexpectedSuccess();
+        checkUnexpectedResult(std::move(source).mapError([](int) { return 7; }));
+        const auto another = makeUnexpectedSuccess();
+        checkUnexpectedResult(
+            std::move(another).orElse([](int) { return UnexpectedValueExpected(std::in_place, 11); }));
+    }
+
+    {
+        Expected<UnexpectTag, int> success(std::in_place);
+        auto                       mapped = success.mapError([](int) { return 7; });
+        check(mapped.hasValue(), "mapError keeps the UnexpectTag value in the success state");
+        auto recovered = success.orElse([](int) { return Expected<UnexpectTag, int>(std::in_place); });
+        check(recovered.hasValue(), "orElse keeps the UnexpectTag value in the success state");
+    }
+    {
+        using NestedExpected = Expected<int, int>;
+        Expected<NestedExpected, int> success(std::in_place, 5);
+        auto                          mapped = success.mapError([](int) { return 7; });
+        check(mapped.hasValue() and mapped.value().value() == 5, "mapError keeps the nested Expected value");
+        auto recovered = success.orElse([](int) { return Expected<NestedExpected, int>(std::in_place, 9); });
+        check(recovered.hasValue() and recovered.value().value() == 5, "orElse keeps the nested Expected value");
+    }
+}
 }  // namespace
 
 int main()
@@ -450,6 +520,7 @@ int main()
     testAndThen();
     testOrElse();
     testSwap();
+    testWrapperLikeValuePreservation();
     if (failureCount() != 0)
     {
         std::cerr << failureCount() << " check(s) failed\n";

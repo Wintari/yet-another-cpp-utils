@@ -106,6 +106,19 @@ consteval std::size_t fieldsCountImpl() noexcept
     }
 }
 
+template <typename BodyT, std::size_t count>
+consteval bool fieldCountExceedsLimit() noexcept
+{
+    if constexpr (count <= maxFields)
+    {
+        return false;
+    }
+    else
+    {
+        return canInitializeWithFields<BodyT, maxFields + 1>();
+    }
+}
+
 template <typename TupleT>
 inline constexpr bool fieldsTupleContainsArray = true;
 
@@ -135,7 +148,7 @@ struct BodyInfo
 
     static constexpr bool        isClassAggregate = std::is_class_v<Body> and std::is_aggregate_v<Body>;
     static constexpr std::size_t count            = fieldsCountImpl<Body>();
-    static constexpr bool        countWithinLimit = count <= maxFields;
+    static constexpr bool        exceedsLimit     = fieldCountExceedsLimit<Body, count>();
     static constexpr bool        emptyOrProbeable = count != 0 or std::is_empty_v<Body>;
     static constexpr bool        supportedShape   = fieldsAreSupported<Body, count>();
 };
@@ -163,7 +176,11 @@ template <typename BodyT>
     using Body = std::remove_cvref_t<BodyT>;
     using Info = details::BodyInfo<Body>;
     static_assert(Info::isClassAggregate, "yautils::fieldsCount requires a non-union class aggregate type");
-    static_assert(Info::countWithinLimit,
+    static_assert(
+        Info::count <= maxFields or Info::exceedsLimit,
+        "yautils::fieldsCount could not determine the field count: the aggregate may have more than maxFields "
+        "fields or a field that cannot be probed (for example, a reference field)");
+    static_assert(not Info::exceedsLimit,
                   "yautils::fieldsCount supports at most maxFields fields; configure CPP_UTILS_REFLECT_MAX_FIELDS");
     static_assert(Info::emptyOrProbeable,
                   "yautils::fieldsCount found zero fields for a non-empty aggregate; its first field cannot be probed");
