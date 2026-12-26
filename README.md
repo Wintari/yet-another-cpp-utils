@@ -1,6 +1,6 @@
 # yet-another-cpp-utils
 
-> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash`, интрузивные контейнеры `intrusiveContainers` и интрузивный умный указатель `intrusivePtr`.
+> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash`, интрузивные контейнеры `intrusiveContainers`, интрузивный умный указатель `intrusivePtr`, блочный аллокатор и arena `allocators`.
 
 | | |
 |---|---|
@@ -12,9 +12,10 @@
 
 - [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
 - [`libs/reflect`](libs/reflect/README.md) — `yautils::fieldsCount`, `yautils::fields`, `yautils::FieldsTuple`, `yautils::FieldType`, `yautils::getField` и `yautils::forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
-- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::staticHash::makeMap` для беззнаковых целочисленных ключей: pointer-слоты, plan по `(maxProbe, средняя проба)`, perfect-hash fast path и bounded lookup; максимум — `yautils::staticHash::maxKeys` (1024).
+- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::staticHash::makeMap` для беззнаковых целочисленных ключей: одна таблица, plan по `maxProbe`, выбор perfect-ёмкости и bounded lookup; максимум — `yautils::staticHash::maxKeys` (1024).
 - [`libs/intrusiveContainers`](libs/intrusiveContainers/README.md) — интрузивный односвязный список `yautils::intrusive::List`, а также `Stack` и `Queue` поверх него: ссылки хранятся в самих элементах, контейнеры не владеют элементами и не выделяют память.
 - [`libs/intrusivePtr`](libs/intrusivePtr/README.md) — `yautils::intrusive::Ptr<ValueT>`, атомарный CRTP-счётчик `RefCounted<DerivedT>` и `make<ValueT>(...)`: владение без control block и отдельных аллокаций.
+- [`libs/allocators`](libs/allocators/README.md) — `yautils::allocators::BlockAllocator<...>` с явным выравниванием и LIFO-повтором, нетемплейная bump-arena с `reset`, `create`/`createArray`, concept `BlockSource` и `makeArena`.
 
 ## Процесс
 
@@ -22,7 +23,7 @@
 
 ## Цель
 
-Общий дом для небольших независимых C++20-библиотек и CMake-каркаса. API строится на C++20 concepts, без исключений и RTTI: все операции noexcept, библиотеки компилируются с `-fno-exceptions -fno-rtti`, нарушение предусловия вызывает `std::terminate`. Имена: camelCase для функций, переменных, файлов и папок; CamelCase для типов; value-параметры шаблонов — camelCase; snake_case запрещён. Исключения — конвенционные имена инструментов (`CMakeLists.txt`, `README.md`, OpenSpec change-id и т.п.).
+Общий дом для небольших независимых C++20-библиотек и CMake-каркаса. API строится на C++20 concepts, без исключений и RTTI: все операции noexcept, библиотеки компилируются с `-fno-exceptions -fno-rtti`, нарушение предусловия вызывает `std::terminate`. Имена: camelCase для функций, переменных, файлов и папок; CamelCase для типов; value-параметры шаблонов — camelCase; snake_case запрещён. Заголовки проекта `yautils/...` подключаются через угловые скобки: `#include <yautils/...>`. Исключения — конвенционные имена инструментов (`CMakeLists.txt`, `README.md`, OpenSpec change-id и т.п.).
 
 ## Структура
 
@@ -35,6 +36,7 @@ libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-�
 libs/staticHash/                # staticHash: include/yautils/staticHash/map.hpp
 libs/intrusiveContainers/       # intrusiveContainers: include/yautils/intrusiveContainers/{link,list,stack,queue}.hpp
 libs/intrusivePtr/              # intrusivePtr: include/yautils/intrusivePtr/{ptr,refCounted}.hpp
+libs/allocators/                 # allocators: include/yautils/allocators/{blockAllocator,blockSource,arena}.hpp
 libs/README.md                  # как добавить под-библиотеку
 ```
 
@@ -56,15 +58,15 @@ libs/README.md                  # как добавить под-библиот�
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-clang-format --style=file --dry-run -Werror libs\expected\include\yautils\expected.hpp libs\expected\tests\expectedTests.cpp libs\reflect\include\yautils\reflect.hpp libs\reflect\tests\reflectTests.cpp libs\staticHash\include\yautils\staticHash\map.hpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\include\yautils\intrusiveContainers\link.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\list.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\stack.hpp libs\intrusiveContainers\include\yautils\intrusiveContainers\queue.hpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp libs\intrusivePtr\include\yautils\intrusivePtr\ptr.hpp libs\intrusivePtr\include\yautils\intrusivePtr\refCounted.hpp libs\intrusivePtr\tests\intrusivePtrTests.cpp tests\installConsumer\main.cpp
-clang-tidy -p build libs\expected\tests\expectedTests.cpp libs\reflect\tests\reflectTests.cpp libs\staticHash\tests\staticHashTests.cpp libs\intrusiveContainers\tests\intrusiveContainersTests.cpp libs\intrusivePtr\tests\intrusivePtrTests.cpp
+python runClangFormat.py
+python runClangTidy.py --build-dir build
 python runCppcheck.py --build-dir build
 openspec validate --all --store yet-another-cpp-utils
 ```
 
-`runCppcheck.py` требует `cppcheck` (2.23.0) в PATH. Для `python runCppcheck.py` из PowerShell добавь `C:\Program Files\Cppcheck`, если его ещё нет в PATH.
+`runClangFormat.py` проверяет все отслеживаемые `*.cpp` и `*.hpp`; `runClangTidy.py` берёт translation units из `compile_commands.json`, исключая compile-fail и install consumer. `runCppcheck.py` требует `cppcheck` (2.23.0) в PATH. Для `python runCppcheck.py` из PowerShell добавь `C:\Program Files\Cppcheck`, если его ещё нет в PATH.
 
-CI также запускает job `lint` (Ubuntu 24.04) с зафиксированными `clang-format` 23.1.8 (pip), `clang-tidy-18` 18.1.3-1ubuntu1 и `cppcheck` 2.23.0 (собирается из тега исходников): форматирование, clang-tidy с `--warnings-as-errors=*` и `runCppcheck.py`.
+CI также запускает job `lint` (Ubuntu 24.04) с зафиксированными `clang-format` 23.1.8 (pip), `clang-tidy-18` 18.1.3-1ubuntu1 и `cppcheck` 2.23.0 (собирается из тега исходников): форматирование, clang-tidy с `--warnings-as-errors=*` и `runCppcheck.py`. Отдельный job `sanitizers` собирает проект с Clang ASan+UBSan и запускает все тесты.
 
 Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32`. Значение доступно как `yautils::maxFields`; generated header лежит в build и ставится вместе с библиотекой. Тесты учитывают текущий лимит, а CI дополнительно собирает и проверяет конфигурацию с лимитом 8.
 

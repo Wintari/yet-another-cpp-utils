@@ -6,8 +6,8 @@ Header-only интрузивный умный указатель с атомар
 - `refCounted.hpp` — `RefCounted<DerivedT>`.
 
 ```cpp
-#include "yautils/intrusivePtr/ptr.hpp"
-#include "yautils/intrusivePtr/refCounted.hpp"
+#include <yautils/intrusivePtr/ptr.hpp>
+#include <yautils/intrusivePtr/refCounted.hpp>
 
 struct Node final : yautils::intrusive::RefCounted<Node>
 {

@@ -1,7 +1,8 @@
-#include "yautils/intrusiveContainers/link.hpp"
-#include "yautils/intrusiveContainers/list.hpp"
-#include "yautils/intrusiveContainers/queue.hpp"
-#include "yautils/intrusiveContainers/stack.hpp"
+#include <testSupport.hpp>
+#include <yautils/intrusiveContainers/link.hpp>
+#include <yautils/intrusiveContainers/list.hpp>
+#include <yautils/intrusiveContainers/queue.hpp>
+#include <yautils/intrusiveContainers/stack.hpp>
 
 #include <cstddef>
 #include <cstdlib>
@@ -56,20 +57,8 @@ void operator delete[](void* memory, std::size_t) noexcept
 
 namespace
 {
-int& failures()
-{
-    static int count = 0;
-    return count;
-}
-
-void check(bool condition, const char* what)
-{
-    if (not condition)
-    {
-        std::cerr << "FAIL: " << what << "\n";
-        ++failures();
-    }
-}
+using testSupport::check;
+using testSupport::failureCount;
 
 struct Item : yautils::intrusive::Link<Item>
 {
@@ -347,7 +336,7 @@ int main()
     testQueueAdapter();
     testOwnership();
     testOperationsDoNotAllocate();
-    if (failures() != 0)
+    if (failureCount() != 0)
     {
         return 1;
     }

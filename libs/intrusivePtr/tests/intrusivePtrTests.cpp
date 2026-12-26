@@ -1,5 +1,6 @@
-#include "yautils/intrusivePtr/ptr.hpp"
-#include "yautils/intrusivePtr/refCounted.hpp"
+#include <testSupport.hpp>
+#include <yautils/intrusivePtr/ptr.hpp>
+#include <yautils/intrusivePtr/refCounted.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -16,20 +17,8 @@
 
 namespace
 {
-int& failures()
-{
-    static int count = 0;
-    return count;
-}
-
-void check(bool condition, const char* what)
-{
-    if (not condition)
-    {
-        std::cerr << "FAIL: " << what << "\n";
-        ++failures();
-    }
-}
+using testSupport::check;
+using testSupport::failureCount;
 
 struct ManualTarget
 {
@@ -439,9 +428,9 @@ int main(int argc, char** argv)
     testMake();
     testThreadSafety();
 
-    if (failures() != 0)
+    if (failureCount() != 0)
     {
-        std::cerr << failures() << " failure(s)\n";
+        std::cerr << failureCount() << " failure(s)\n";
         return 1;
     }
     return 0;

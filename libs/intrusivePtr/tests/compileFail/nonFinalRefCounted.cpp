@@ -1,4 +1,4 @@
-#include "yautils/intrusivePtr/refCounted.hpp"
+#include <yautils/intrusivePtr/refCounted.hpp>
 
 struct NonFinal : yautils::intrusive::RefCounted<NonFinal>
 {

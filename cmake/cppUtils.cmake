@@ -164,7 +164,48 @@ function(cpp_utils_add_test name)
   endif()
   add_executable(cpp_utils_${name}_tests ${ARGN})
   target_link_libraries(cpp_utils_${name}_tests PRIVATE cpp_utils::${name})
+  target_include_directories(cpp_utils_${name}_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
   add_test(NAME cpp_utils_${name}_tests COMMAND cpp_utils_${name}_tests)
+endfunction()
+
+# Called from a lib subdir after cpp_utils_add_test: register every probe in tests/compileFail.
+# EXPECTED is an optional flat list of probe-name / diagnostic-substring pairs.
+function(cpp_utils_add_compile_fail_tests name)
+  cmake_parse_arguments(ARG "" "" "INCLUDE_DIRS;COMPILE_DEFINITIONS;EXPECTED" ${ARGN})
+  if(ARG_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "cpp_utils_add_compile_fail_tests(${name}): unexpected arguments: ${ARG_UNPARSED_ARGUMENTS}")
+  endif()
+  if(ARG_EXPECTED)
+    list(LENGTH ARG_EXPECTED expected_length)
+    math(EXPR expected_remainder "${expected_length} % 2")
+    if(NOT expected_remainder EQUAL 0)
+      message(FATAL_ERROR "cpp_utils_add_compile_fail_tests(${name}): EXPECTED must contain name/diagnostic pairs")
+    endif()
+  endif()
+
+  file(GLOB compile_fail_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/compileFail/*.cpp")
+  foreach(source IN LISTS compile_fail_sources)
+    get_filename_component(case_name "${source}" NAME_WE)
+    set(expected "")
+    if(ARG_EXPECTED)
+      list(FIND ARG_EXPECTED "${case_name}" expected_index)
+      if(expected_index EQUAL -1)
+        message(FATAL_ERROR "cpp_utils: no expected diagnostic for ${name} compile-fail source ${source}")
+      endif()
+      math(EXPR expected_value_index "${expected_index} + 1")
+      list(GET ARG_EXPECTED ${expected_value_index} expected)
+    endif()
+    add_test(
+      NAME "cpp_utils_${name}_compileFail_${case_name}"
+      COMMAND "${CMAKE_COMMAND}"
+              "-DCOMPILER=${CMAKE_CXX_COMPILER}"
+              "-DSOURCE=${source}"
+              "-DINCLUDE_DIRS=${ARG_INCLUDE_DIRS}"
+              "-DCOMPILE_DEFINITIONS=${ARG_COMPILE_DEFINITIONS}"
+              "-DEXPECT=${expected}"
+              -P "${CMAKE_SOURCE_DIR}/tests/runCompileFail.cmake"
+    )
+  endforeach()
 endfunction()
 
 # Called from a lib subdir: install target/headers into the shared export set.

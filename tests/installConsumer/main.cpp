@@ -1,10 +1,13 @@
-#include "yautils/expected.hpp"
-#include "yautils/intrusiveContainers/link.hpp"
-#include "yautils/intrusiveContainers/queue.hpp"
-#include "yautils/intrusivePtr/ptr.hpp"
-#include "yautils/intrusivePtr/refCounted.hpp"
-#include "yautils/reflect.hpp"
-#include "yautils/staticHash/map.hpp"
+#include <yautils/allocators/arena.hpp>
+#include <yautils/allocators/blockAllocator.hpp>
+#include <yautils/allocators/blockSource.hpp>
+#include <yautils/expected.hpp>
+#include <yautils/intrusiveContainers/link.hpp>
+#include <yautils/intrusiveContainers/queue.hpp>
+#include <yautils/intrusivePtr/ptr.hpp>
+#include <yautils/intrusivePtr/refCounted.hpp>
+#include <yautils/reflect.hpp>
+#include <yautils/staticHash/map.hpp>
 
 #include <array>
 #include <utility>
@@ -59,5 +62,13 @@ int main()
     const bool pointerOk =
         intrusiveCopy.get() != nullptr and intrusiveCopy->value == 7 and not static_cast<bool>(intrusiveValue);
 
-    return mapped.hasValue() and mapped.value() == 42 and payload.first == 42 and containersOk and pointerOk ? 0 : 1;
+    yautils::allocators::BlockAllocator<256, 16, 2> blockSource;
+    auto                                            arena        = yautils::allocators::makeArena(blockSource);
+    auto*                                           arenaBytes   = arena ? arena->allocate(16, 16) : nullptr;
+    const bool                                      allocatorsOk = arenaBytes != nullptr;
+
+    return mapped.hasValue() and mapped.value() == 42 and payload.first == 42 and containersOk and pointerOk and
+                   allocatorsOk
+               ? 0
+               : 1;
 }

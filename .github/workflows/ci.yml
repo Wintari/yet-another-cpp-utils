@@ -23,13 +23,31 @@ jobs:
       - name: Build
         run: cmake --build build
       - name: Test
-        run: ctest --test-dir build --output-on-failure --no-tests=ignore
+        run: ctest --test-dir build --output-on-failure --no-tests=error
       - name: Configure custom reflect field limit
         run: cmake -S . -B build-reflect8 -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCPP_UTILS_REFLECT_MAX_FIELDS=8
       - name: Build custom reflect field limit
         run: cmake --build build-reflect8 --target cpp_utils_reflect_tests
       - name: Test custom reflect field limit
-        run: ctest --test-dir build-reflect8 --output-on-failure -R "^cpp_utils_reflect"
+        run: ctest --test-dir build-reflect8 --output-on-failure --no-tests=error -R "^cpp_utils_reflect"
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Configure with ASan and UBSan
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+          "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
 
   lint:
     runs-on: ubuntu-24.04
@@ -57,31 +75,8 @@ jobs:
       - name: Configure with compile commands
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Check formatting
-        run: >
-          clang-format --style=file --dry-run -Werror
-          libs/expected/include/yautils/expected.hpp
-          libs/expected/tests/expectedTests.cpp
-          libs/reflect/include/yautils/reflect.hpp
-          libs/reflect/tests/reflectTests.cpp
-          libs/staticHash/include/yautils/staticHash/map.hpp
-          libs/staticHash/tests/staticHashTests.cpp
-          libs/intrusiveContainers/include/yautils/intrusiveContainers/link.hpp
-          libs/intrusiveContainers/include/yautils/intrusiveContainers/list.hpp
-          libs/intrusiveContainers/include/yautils/intrusiveContainers/stack.hpp
-          libs/intrusiveContainers/include/yautils/intrusiveContainers/queue.hpp
-          libs/intrusiveContainers/tests/intrusiveContainersTests.cpp
-          libs/intrusivePtr/include/yautils/intrusivePtr/ptr.hpp
-          libs/intrusivePtr/include/yautils/intrusivePtr/refCounted.hpp
-          libs/intrusivePtr/tests/intrusivePtrTests.cpp
-          tests/installConsumer/main.cpp
+        run: python3 runClangFormat.py
       - name: Run clang-tidy
-        run: >
-          clang-tidy-18 -p build
-          libs/expected/tests/expectedTests.cpp
-          libs/reflect/tests/reflectTests.cpp
-          libs/staticHash/tests/staticHashTests.cpp
-          libs/intrusiveContainers/tests/intrusiveContainersTests.cpp
-          libs/intrusivePtr/tests/intrusivePtrTests.cpp
-          --warnings-as-errors=*
+        run: python3 runClangTidy.py --build-dir build --clang-tidy clang-tidy-18
       - name: Run cppcheck
         run: python3 runCppcheck.py --build-dir build

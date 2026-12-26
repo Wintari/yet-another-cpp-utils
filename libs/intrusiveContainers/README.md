@@ -8,8 +8,8 @@ Header-only интрузивные контейнеры в namespace `yautils::i
 - `queue.hpp` — `Queue<ValueT>`, FIFO-адаптер над `List`.
 
 ```cpp
-#include "yautils/intrusiveContainers/link.hpp"
-#include "yautils/intrusiveContainers/queue.hpp"
+#include <yautils/intrusiveContainers/link.hpp>
+#include <yautils/intrusiveContainers/queue.hpp>
 
 struct Entry : yautils::intrusive::Link<Entry>
 {
@@ -44,7 +44,7 @@ int main()
 - `Stack<ValueT>`: `push`, `pop`, `top`, `empty`, `size`; LIFO. `Queue<ValueT>`: `push`, `pop`, `front`, `back`, `empty`, `size`; FIFO, все операции O(1). Оба адаптера non-copyable, поддерживают перемещение и не владеют узлами.
 - `pop`/`top`/`front`/`back` на пустом адаптере возвращают `nullptr`. Все операции объявлены `noexcept`; библиотека собирается с `-fno-exceptions -fno-rtti`.
 
-Список можно перемещать и менять местами через `swap`; после перемещения источник пуст. Копирование контейнеров запрещено. Один узел одновременно может принадлежать только одному контейнеру. Контейнеры не потокобезопасны: внешнюю синхронизацию выполняет вызывающий код.
+Список можно перемещать и менять местами через `swap`; после перемещения источник пуст. Move assignment заменяет последовательность назначения: её прежние узлы больше не входят в список и не изменяются. Копирование контейнеров запрещено. Один узел одновременно может принадлежать только одному контейнеру. Контейнеры не потокобезопасны: внешнюю синхронизацию выполняет вызывающий код.
 
 ## CMake
 

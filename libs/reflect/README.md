@@ -3,7 +3,7 @@
 Минимальная header-only compile-time рефлексия простых агрегатов в namespace `yautils`. Разлагает `Body` в tuple ссылок на поля и даёт количество, типы, доступ по индексу и обход индексов. Без имён, offset, `source_location`, runtime-состояния и исключений.
 
 ```cpp
-#include "yautils/reflect.hpp"
+#include <yautils/reflect.hpp>
 
 #include <concepts>
 #include <tuple>

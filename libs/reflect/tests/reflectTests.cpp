@@ -1,4 +1,5 @@
-#include "yautils/reflect.hpp"
+#include <testSupport.hpp>
+#include <yautils/reflect.hpp>
 
 #include <array>
 #include <concepts>
@@ -13,20 +14,8 @@
 
 namespace
 {
-int& failures()
-{
-    static int count = 0;
-    return count;
-}
-
-void check(bool condition, const char* what)
-{
-    if (not condition)
-    {
-        std::cerr << "FAIL: " << what << "\n";
-        ++failures();
-    }
-}
+using testSupport::check;
+using testSupport::failureCount;
 
 struct Empty
 {
@@ -560,9 +549,9 @@ int main()
     testMoveOnly();
     testForEach();
     testForEachFieldIndexVisitor();
-    if (failures() != 0)
+    if (failureCount() != 0)
     {
-        std::cerr << failures() << " check(s) failed\n";
+        std::cerr << failureCount() << " check(s) failed\n";
     }
-    return failures() == 0 ? 0 : 1;
+    return failureCount() == 0 ? 0 : 1;
 }

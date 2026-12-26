@@ -25,15 +25,15 @@ constexpr std::uint64_t splitMix64(std::uint64_t value) noexcept
     return value ^ (value >> 31U);
 }
 
-template <class KeyT>
+template <typename KeyT>
 concept SupportedKey = std::is_integral_v<KeyT> and std::is_unsigned_v<KeyT> and not std::same_as<KeyT, bool> and
                        std::same_as<KeyT, std::remove_cv_t<KeyT>> and (sizeof(KeyT) <= sizeof(std::uint64_t));
 
-template <class ValueT>
+template <typename ValueT>
 concept SupportedValue = std::is_default_constructible_v<ValueT> and std::is_copy_constructible_v<ValueT> and
                          std::is_copy_assignable_v<ValueT>;
 
-template <class ValueT>
+template <typename ValueT>
 consteval bool valueOperationsAreConstexpr(ValueT first, ValueT second) noexcept
 {
     [[maybe_unused]] ValueT copy = first;
@@ -41,13 +41,13 @@ consteval bool valueOperationsAreConstexpr(ValueT first, ValueT second) noexcept
     return true;
 }
 
-template <class EntriesT>
+template <typename EntriesT>
 struct EntryArrayTraits
 {
     static constexpr bool isEntryArray = false;
 };
 
-template <class KeyT, class ValueT, std::size_t entriesCount>
+template <typename KeyT, typename ValueT, std::size_t entriesCount>
 struct EntryArrayTraits<std::array<std::pair<KeyT, ValueT>, entriesCount>>
 {
     using KeyType   = KeyT;
@@ -77,40 +77,30 @@ consteval bool validateEntries() noexcept
 {
     using EntriesT = std::remove_cvref_t<decltype(entries)>;
     using Traits   = EntryArrayTraits<EntriesT>;
-    if constexpr (not Traits::isEntryArray)
+    using KeyT     = Traits::KeyType;
+    using ValueT   = Traits::ValueType;
+    static_assert(SupportedKey<KeyT>,
+                  "yautils::staticHash::makeMap requires a cv-unqualified unsigned integer key type up to 64 bits, "
+                  "excluding bool");
+    static_assert(SupportedValue<ValueT>,
+                  "yautils::staticHash::makeMap values must be default-constructible, copyable and copy-assignable");
+    static_assert(Traits::entryCount <= maxKeys, "yautils::staticHash::makeMap supports at most maxKeys entries");
+    if constexpr (SupportedKey<KeyT> and SupportedValue<ValueT> and Traits::entryCount <= maxKeys)
     {
-        static_assert(Traits::isEntryArray,
-                      "yautils::staticHash::makeMap<entries> requires std::array<std::pair<KeyT, ValueT>, N>");
-        return false;
+        static_assert(valueOperationsAreConstexpr(ValueT {}, ValueT {}),
+                      "yautils::staticHash::makeMap values must support constexpr default construction, copying "
+                      "and copy assignment");
+        constexpr bool keysAreDistinct = not hasDuplicateKeys<entries>();
+        static_assert(keysAreDistinct, "yautils::staticHash::makeMap keys must be distinct");
+        return keysAreDistinct;
     }
     else
     {
-        using KeyT   = Traits::KeyType;
-        using ValueT = Traits::ValueType;
-        static_assert(SupportedKey<KeyT>,
-                      "yautils::staticHash::makeMap requires a cv-unqualified unsigned integer key type up to 64 bits, "
-                      "excluding bool");
-        static_assert(
-            SupportedValue<ValueT>,
-            "yautils::staticHash::makeMap values must be default-constructible, copyable and copy-assignable");
-        static_assert(Traits::entryCount <= maxKeys, "yautils::staticHash::makeMap supports at most maxKeys entries");
-        if constexpr (SupportedKey<KeyT> and SupportedValue<ValueT> and Traits::entryCount <= maxKeys)
-        {
-            static_assert(valueOperationsAreConstexpr(ValueT {}, ValueT {}),
-                          "yautils::staticHash::makeMap values must support constexpr default construction, copying "
-                          "and copy assignment");
-            constexpr bool keysAreDistinct = not hasDuplicateKeys<entries>();
-            static_assert(keysAreDistinct, "yautils::staticHash::makeMap keys must be distinct");
-            return keysAreDistinct;
-        }
-        else
-        {
-            return false;
-        }
+        return false;
     }
 }
 
-template <class KeyT, std::size_t slotsCountValue>
+template <typename KeyT, std::size_t slotsCountValue>
 struct TableLayout
 {
     static constexpr std::size_t slotsCount = slotsCountValue;
@@ -157,7 +147,7 @@ consteval std::uint32_t attemptBudget(std::size_t entryCount) noexcept
     return budgetTable[static_cast<std::size_t>(index - 1)];
 }
 
-template <class LayoutT, auto entries>
+template <typename LayoutT, auto entries>
 consteval bool isPerfectLayout(std::uint64_t hashMultiplier) noexcept
 {
     std::array<std::uint8_t, LayoutT::slotsCount> used {};
@@ -180,7 +170,7 @@ struct ProbeCandidate
     std::size_t   totalProbes {};
 };
 
-template <class LayoutT, auto entries>
+template <typename LayoutT, auto entries>
 consteval ProbeCandidate measureCandidate(std::uint64_t hashMultiplier,
                                           std::uint16_t bestMaxProbe,
                                           std::size_t   bestTotalProbes) noexcept
@@ -278,7 +268,7 @@ struct NonCopyableTable
     constexpr ~NonCopyableTable() noexcept               = default;
 };
 
-template <class KeyT, class ValueT>
+template <typename KeyT, typename ValueT>
 struct EmptyMap : NonCopyableTable
 {
     // API consistency: every table plan exposes find as an instance method.
@@ -286,7 +276,7 @@ struct EmptyMap : NonCopyableTable
     [[nodiscard]] constexpr const ValueT* find(KeyT) const noexcept { return nullptr; }
 };
 
-template <class KeyT, class ValueT>
+template <typename KeyT, typename ValueT>
 class SingletonMap : public NonCopyableTable
 {
 public:
@@ -303,7 +293,7 @@ private:
     const ValueT* value {};
 };
 
-template <class EntriesT, BuildPlan plan>
+template <typename EntriesT, BuildPlan plan>
 class Map : public NonCopyableTable
 {
     using Traits = EntryArrayTraits<EntriesT>;
@@ -321,7 +311,7 @@ class Map : public NonCopyableTable
         const ValueT* value {};
     };
 
-    alignas(64) std::array<Slot, Layout::slotsCount> slots {};
+    std::array<Slot, Layout::slotsCount> slots {};
 
 public:
     explicit constexpr Map(const EntriesT& entries) noexcept
@@ -355,7 +345,7 @@ public:
     }
 };
 
-template <class EntriesT, BuildPlan plan>
+template <typename EntriesT, BuildPlan plan>
 [[nodiscard]] consteval auto makeTable(const EntriesT& entries) noexcept
 {
     using Traits = EntryArrayTraits<EntriesT>;

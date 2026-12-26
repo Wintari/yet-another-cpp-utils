@@ -1,17 +1,21 @@
 #ifndef YautilsIntrusiveContainersListHpp
 #define YautilsIntrusiveContainersListHpp
 
+#include <concepts>
 #include <cstddef>
 #include <exception>
 #include <utility>
 
-#include "yautils/intrusiveContainers/link.hpp"
+#include <yautils/intrusiveContainers/link.hpp>
 
 namespace yautils::intrusive
 {
 template <typename ValueT>
 class List
 {
+    static_assert(std::derived_from<ValueT, Link<ValueT>>,
+                  "intrusive container nodes must publicly derive from Link<ValueT>");
+
 public:
     List() noexcept              = default;
     List(const List&)            = delete;
@@ -24,13 +28,13 @@ public:
     {
     }
 
+    // Replaces the destination sequence; nodes previously in it are no longer part of this list.
     List& operator=(List&& other) noexcept
     {
         if (this != &other)
         {
-            firstValue   = std::exchange(other.firstValue, nullptr);
-            lastValue    = std::exchange(other.lastValue, nullptr);
-            elementCount = std::exchange(other.elementCount, std::size_t {0});
+            List moved(std::move(other));
+            swap(moved);
         }
         return *this;
     }
@@ -47,7 +51,6 @@ public:
 
     void pushFront(ValueT* value) noexcept
     {
-        details::validateNodeType<ValueT>();
         if (value == nullptr)
         {
             std::terminate();
@@ -65,7 +68,6 @@ public:
 
     void pushBack(ValueT* value) noexcept
     {
-        details::validateNodeType<ValueT>();
         if (value == nullptr)
         {
             std::terminate();
@@ -111,7 +113,6 @@ public:
         {
             return nullptr;
         }
-        details::validateNodeType<ValueT>();
         return static_cast<Link<ValueT>*>(value)->nextValue;
     }
 
@@ -122,7 +123,6 @@ public:
         {
             return nullptr;
         }
-        details::validateNodeType<ValueT>();
         return static_cast<const Link<ValueT>*>(value)->nextValue;
     }
 

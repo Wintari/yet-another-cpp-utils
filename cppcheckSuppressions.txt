@@ -5,7 +5,6 @@
 #   src/legacy.cpp:unusedFunction:legacy_helper
 # Add a suppression only with a short reason in the PR; prefer fixing the finding.
 
-# No project-specific suppressions in the base template yet.
 
 # Converting Ptr<OtherT> -> Ptr<ValueT> constructors are intentionally implicit, like std::shared_ptr.
 noExplicitConstructor:libs/intrusivePtr/include/yautils/intrusivePtr/ptr.hpp

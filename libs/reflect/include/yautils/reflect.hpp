@@ -1,13 +1,13 @@
 #ifndef YautilsReflectHpp
 #define YautilsReflectHpp
 
-#include <yautils/details/reflectFields.hpp>
-
 #include <cstddef>
 #include <exception>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
+#include <yautils/details/reflectFields.hpp>
 
 #ifndef YAUTILS_REFLECT_MAX_FIELDS
     #error "yautils reflect requires YAUTILS_REFLECT_MAX_FIELDS; link the cpp_utils::reflect CMake target"
@@ -23,27 +23,27 @@ namespace details
 {
 struct AnyValue
 {
-    template <class TargetT>
+    template <typename TargetT>
     constexpr operator TargetT() const noexcept
     {
         std::terminate();
     }
 };
 
-template <class BodyT, std::size_t... indices>
+template <typename BodyT, std::size_t... indices>
 consteval bool canInitializeWithFields(std::index_sequence<indices...>) noexcept
 {
     return requires { BodyT {((void)indices, AnyValue {})...}; };
 }
 
-template <class BodyT, std::size_t count>
+template <typename BodyT, std::size_t count>
 consteval bool canInitializeWithFields() noexcept
 {
     return canInitializeWithFields<BodyT>(std::make_index_sequence<count> {});
 }
 
 // Searches [low, high): low is known initializable, high is a known-invalid exclusive sentinel.
-template <class BodyT, std::size_t low, std::size_t high>
+template <typename BodyT, std::size_t low, std::size_t high>
 consteval std::size_t fieldsCountSearch() noexcept
 {
     static_assert(low < high);
@@ -67,7 +67,7 @@ consteval std::size_t fieldsCountSearch() noexcept
 
 // Fallback for a non-default-constructible aggregate field: canInitializeWithFields<BodyT, 0>() is false, so the
 // binary-search invariant does not hold and the first valid count has to be found linearly.
-template <class BodyT, std::size_t count>
+template <typename BodyT, std::size_t count>
 consteval std::size_t fieldsCountLinear() noexcept
 {
     if constexpr (canInitializeWithFields<BodyT, count>() and not canInitializeWithFields<BodyT, count + 1>())
@@ -84,7 +84,7 @@ consteval std::size_t fieldsCountLinear() noexcept
     }
 }
 
-template <class BodyT>
+template <typename BodyT>
 consteval std::size_t fieldsCountImpl() noexcept
 {
     if constexpr (canInitializeWithFields<BodyT, 0>())
@@ -106,14 +106,14 @@ consteval std::size_t fieldsCountImpl() noexcept
     }
 }
 
-template <class TupleT>
+template <typename TupleT>
 inline constexpr bool fieldsTupleContainsArray = true;
 
-template <class... FieldRefsT>
+template <typename... FieldRefsT>
 inline constexpr bool fieldsTupleContainsArray<std::tuple<FieldRefsT...>> =
     (std::is_array_v<std::remove_reference_t<FieldRefsT>> or ...);
 
-template <class BodyT, std::size_t count>
+template <typename BodyT, std::size_t count>
 consteval bool fieldsAreSupported() noexcept
 {
     if constexpr (requires(BodyT& body) { fieldsImpl<BodyT&>(body, std::integral_constant<std::size_t, count> {}); })
@@ -128,7 +128,7 @@ consteval bool fieldsAreSupported() noexcept
     }
 }
 
-template <class BodyT>
+template <typename BodyT>
 struct BodyInfo
 {
     using Body = std::remove_cvref_t<BodyT>;
@@ -140,16 +140,16 @@ struct BodyInfo
     static constexpr bool        supportedShape   = fieldsAreSupported<Body, count>();
 };
 
-template <class TupleT>
+template <typename TupleT>
 struct FieldsTupleOf;
 
-template <class... FieldRefsT>
+template <typename... FieldRefsT>
 struct FieldsTupleOf<std::tuple<FieldRefsT...>>
 {
     using Type = std::tuple<std::remove_cvref_t<FieldRefsT>...>;
 };
 
-template <class VisitorT, std::size_t... indices>
+template <typename VisitorT, std::size_t... indices>
 constexpr void forEachFieldIndexImpl(VisitorT& visitor, std::index_sequence<indices...>) noexcept
 {
     (static_cast<void>(visitor(std::integral_constant<std::size_t, indices> {})), ...);
@@ -157,7 +157,7 @@ constexpr void forEachFieldIndexImpl(VisitorT& visitor, std::index_sequence<indi
 
 }  // namespace details
 
-template <class BodyT>
+template <typename BodyT>
 [[nodiscard]] consteval std::size_t fieldsCount() noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
@@ -173,7 +173,7 @@ template <class BodyT>
     return Info::count;
 }
 
-template <class BodyT>
+template <typename BodyT>
 [[nodiscard]] constexpr auto fields(BodyT&& body) noexcept
 {
     using Body           = std::remove_cvref_t<BodyT>;
@@ -181,10 +181,10 @@ template <class BodyT>
     return details::fieldsImpl<BodyT>(std::forward<BodyT>(body), std::integral_constant<std::size_t, count> {});
 }
 
-template <class BodyT>
+template <typename BodyT>
 using FieldsTuple = details::FieldsTupleOf<decltype(fields(std::declval<BodyT&>()))>::Type;
 
-template <std::size_t index, class BodyT>
+template <std::size_t index, typename BodyT>
 [[nodiscard]] constexpr decltype(auto) getField(BodyT&& body) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
@@ -192,16 +192,16 @@ template <std::size_t index, class BodyT>
     return std::get<index>(fields(std::forward<BodyT>(body)));
 }
 
-template <std::size_t index, class BodyT>
+template <std::size_t index, typename BodyT>
 using FieldType = std::remove_cvref_t<decltype(getField<index>(std::declval<BodyT&>()))>;
 
-template <class BodyT, class VisitorT>
+template <typename BodyT, typename VisitorT>
 constexpr decltype(auto) forEachField(BodyT&& body, VisitorT&& visitor) noexcept
 {
     return std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)));
 }
 
-template <class BodyT, class VisitorT>
+template <typename BodyT, typename VisitorT>
 // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): the visitor is intentionally invoked as an lvalue
 constexpr void forEachFieldIndex(VisitorT&& visitor) noexcept
 {
