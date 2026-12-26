@@ -369,7 +369,8 @@ void testMake()
     check(Made::constructions == 1, "make constructs the object exactly once");
     auto copy = made;
     made.reset();
-    check(copy->first == 13, "make returns an owning pointer");
+    check(copy->first == 13,  // NOLINT(clang-analyzer-cplusplus.NewDelete): copy keeps the object alive
+          "make returns an owning pointer");
 
     auto failed = yautils::intrusive::make<FailingAllocation>();
     check(failed.get() == nullptr and not static_cast<bool>(failed), "failed allocation returns an empty pointer");
