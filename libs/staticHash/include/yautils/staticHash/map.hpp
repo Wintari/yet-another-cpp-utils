@@ -29,18 +29,6 @@ template <typename KeyT>
 concept SupportedKey = std::is_integral_v<KeyT> and std::is_unsigned_v<KeyT> and not std::same_as<KeyT, bool> and
                        std::same_as<KeyT, std::remove_cv_t<KeyT>> and (sizeof(KeyT) <= sizeof(std::uint64_t));
 
-template <typename ValueT>
-concept SupportedValue = std::is_default_constructible_v<ValueT> and std::is_copy_constructible_v<ValueT> and
-                         std::is_copy_assignable_v<ValueT>;
-
-template <typename ValueT>
-consteval bool valueOperationsAreConstexpr(ValueT first, ValueT second) noexcept
-{
-    [[maybe_unused]] ValueT copy = first;
-    first                        = second;
-    return true;
-}
-
 template <typename EntriesT>
 struct EntryArrayTraits
 {
@@ -60,11 +48,17 @@ struct EntryArrayTraits<std::array<std::pair<KeyT, ValueT>, entriesCount>>
 template <auto entries>
 consteval bool hasDuplicateKeys() noexcept
 {
-    auto sorted = entries;
-    std::sort(sorted.begin(), sorted.end(), [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
-    for (std::size_t i = 1; i < sorted.size(); ++i)
+    using Traits = EntryArrayTraits<std::remove_cvref_t<decltype(entries)>>;
+
+    std::array<typename Traits::KeyType, Traits::entryCount> sortedKeys {};
+    for (std::size_t index = 0; index < sortedKeys.size(); ++index)
     {
-        if (sorted.data()[i].first == sorted.data()[i - 1].first)
+        sortedKeys.data()[index] = entries.data()[index].first;
+    }
+    std::sort(sortedKeys.begin(), sortedKeys.end());
+    for (std::size_t index = 1; index < sortedKeys.size(); ++index)
+    {
+        if (sortedKeys.data()[index] == sortedKeys.data()[index - 1])
         {
             return true;
         }
@@ -78,18 +72,12 @@ consteval bool validateEntries() noexcept
     using EntriesT = std::remove_cvref_t<decltype(entries)>;
     using Traits   = EntryArrayTraits<EntriesT>;
     using KeyT     = Traits::KeyType;
-    using ValueT   = Traits::ValueType;
     static_assert(SupportedKey<KeyT>,
                   "yautils::staticHash::makeMap requires a cv-unqualified unsigned integer key type up to 64 bits, "
                   "excluding bool");
-    static_assert(SupportedValue<ValueT>,
-                  "yautils::staticHash::makeMap values must be default-constructible, copyable and copy-assignable");
     static_assert(Traits::entryCount <= maxKeys, "yautils::staticHash::makeMap supports at most maxKeys entries");
-    if constexpr (SupportedKey<KeyT> and SupportedValue<ValueT> and Traits::entryCount <= maxKeys)
+    if constexpr (SupportedKey<KeyT> and Traits::entryCount <= maxKeys)
     {
-        static_assert(valueOperationsAreConstexpr(ValueT {}, ValueT {}),
-                      "yautils::staticHash::makeMap values must support constexpr default construction, copying "
-                      "and copy assignment");
         constexpr bool keysAreDistinct = not hasDuplicateKeys<entries>();
         static_assert(keysAreDistinct, "yautils::staticHash::makeMap keys must be distinct");
         return keysAreDistinct;
@@ -171,9 +159,9 @@ struct ProbeCandidate
 };
 
 template <typename LayoutT, auto entries>
-consteval ProbeCandidate measureCandidate(std::uint64_t hashMultiplier,
-                                          std::uint16_t bestMaxProbe,
-                                          std::size_t   bestTotalProbes) noexcept
+consteval ProbeCandidate measureCandidate(std::uint64_t    hashMultiplier,
+                                          const BuildPlan& best,
+                                          std::size_t      bestTotalProbes) noexcept
 {
     std::array<std::uint8_t, LayoutT::slotsCount> used {};
     ProbeCandidate                                candidate {.complete = true};
@@ -185,7 +173,7 @@ consteval ProbeCandidate measureCandidate(std::uint64_t hashMultiplier,
         {
             index = LayoutT::next(index);
             ++probes;
-            if (probes > bestMaxProbe)
+            if (probes > best.maxProbe)
             {
                 return {.complete = false};
             }
@@ -198,7 +186,7 @@ consteval ProbeCandidate measureCandidate(std::uint64_t hashMultiplier,
         {
             candidate.maxProbe = probes;
         }
-        if (candidate.maxProbe == bestMaxProbe and candidate.totalProbes >= bestTotalProbes)
+        if (candidate.maxProbe == best.maxProbe and candidate.totalProbes >= bestTotalProbes)
         {
             return {.complete = false};
         }
@@ -213,48 +201,50 @@ consteval BuildPlan buildPlan() noexcept
     using Traits   = EntryArrayTraits<EntriesT>;
     using KeyT     = Traits::KeyType;
 
-    constexpr auto baseSlots       = std::bit_ceil(Traits::entryCount);
-    using FourLayout               = TableLayout<KeyT, 4 * baseSlots>;
-    using TwoLayout                = TableLayout<KeyT, 2 * baseSlots>;
-    using OneLayout                = TableLayout<KeyT, baseSlots>;
-    constexpr auto budget          = attemptBudget(Traits::entryCount);
-    std::uint64_t  bestMultiplier  = defaultMultiplier;
-    std::size_t    bestSlotsCount  = FourLayout::slotsCount;
-    std::uint16_t  bestMaxProbe    = std::numeric_limits<std::uint16_t>::max();
-    std::size_t    bestTotalProbes = std::numeric_limits<std::size_t>::max();
+    constexpr auto baseSlots = std::bit_ceil(Traits::entryCount);
+    using FourLayout         = TableLayout<KeyT, 4 * baseSlots>;
+    using TwoLayout          = TableLayout<KeyT, 2 * baseSlots>;
+    using OneLayout          = TableLayout<KeyT, baseSlots>;
+    constexpr auto budget    = attemptBudget(Traits::entryCount);
+    BuildPlan      best {
+        .hashMultiplier = defaultMultiplier,
+        .slotsCount     = FourLayout::slotsCount,
+        .maxProbe       = std::numeric_limits<std::uint16_t>::max(),
+    };
+    std::size_t bestTotalProbes = std::numeric_limits<std::size_t>::max();
 
     for (std::uint32_t attempt = 1; attempt <= budget; ++attempt)
     {
         const auto multiplier = splitMix64((static_cast<std::uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL) + 77U) | 1U;
-        if (bestMaxProbe != 1)
+        if (best.maxProbe != 1)
         {
-            const auto candidate = measureCandidate<FourLayout, entries>(multiplier, bestMaxProbe, bestTotalProbes);
+            const auto candidate = measureCandidate<FourLayout, entries>(multiplier, best, bestTotalProbes);
             if (not candidate.complete)
             {
                 continue;
             }
-            if (candidate.maxProbe < bestMaxProbe or
-                (candidate.maxProbe == bestMaxProbe and candidate.totalProbes < bestTotalProbes))
+            if (candidate.maxProbe < best.maxProbe or
+                (candidate.maxProbe == best.maxProbe and candidate.totalProbes < bestTotalProbes))
             {
-                bestMaxProbe    = candidate.maxProbe;
-                bestMultiplier  = multiplier;
-                bestSlotsCount  = FourLayout::slotsCount;
-                bestTotalProbes = candidate.totalProbes;
+                best.maxProbe       = candidate.maxProbe;
+                best.hashMultiplier = multiplier;
+                best.slotsCount     = FourLayout::slotsCount;
+                bestTotalProbes     = candidate.totalProbes;
             }
         }
-        if (bestMaxProbe != 1 or not isPerfectLayout<TwoLayout, entries>(multiplier))
+        if (best.maxProbe != 1 or not isPerfectLayout<TwoLayout, entries>(multiplier))
         {
             continue;
         }
-        bestMultiplier = multiplier;
-        bestSlotsCount = TwoLayout::slotsCount;
+        best.hashMultiplier = multiplier;
+        best.slotsCount     = TwoLayout::slotsCount;
         if (isPerfectLayout<OneLayout, entries>(multiplier))
         {
-            bestSlotsCount = OneLayout::slotsCount;
+            best.slotsCount = OneLayout::slotsCount;
             break;
         }
     }
-    return BuildPlan {.hashMultiplier = bestMultiplier, .slotsCount = bestSlotsCount, .maxProbe = bestMaxProbe};
+    return best;
 }
 
 struct NonCopyableTable

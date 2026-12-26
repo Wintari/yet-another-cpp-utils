@@ -30,13 +30,13 @@ struct BlockAllocatorGeometry
 };
 
 template <std::size_t blockBytes>
-inline constexpr bool blockBytesEnoughForLink = blockBytes >= sizeof(void*);
+inline constexpr bool blockBytesEnoughForLink = blockBytes >= sizeof(FreeBlock);
 
 template <std::size_t alignment>
 inline constexpr bool alignmentIsPowerOfTwo = std::has_single_bit(alignment);
 
 template <std::size_t alignment>
-inline constexpr bool alignmentEnoughForLink = alignment >= alignof(void*);
+inline constexpr bool alignmentEnoughForLink = alignment >= alignof(FreeBlock);
 
 template <std::size_t blocksPerChunk>
 inline constexpr bool blocksPerChunkIsPositive = blocksPerChunk > 0;

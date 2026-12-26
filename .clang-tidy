@@ -4,9 +4,6 @@
 #   cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 #   clang-tidy -p build path/to/file.cpp
 # For CI add: --warnings-as-errors=*
-# Tests deliberately inspect moved-from values (bugprone-use-after-move, clang-analyzer-cplusplus.Move)
-# and custom-owned/deleted test doubles (clang-analyzer-cplusplus.NewDelete). These checks stay
-# disabled for test translation units, which also include the public headers under the same profile.
 Checks: >
   -*,
   clang-analyzer-*,
@@ -31,9 +28,6 @@ Checks: >
   -readability-identifier-length,
   -readability-magic-numbers,
   -readability-named-parameter,
-  -bugprone-use-after-move,
-  -clang-analyzer-cplusplus.Move,
-  -clang-analyzer-cplusplus.NewDelete,
   -cppcoreguidelines-explicit-constructor,
   -cppcoreguidelines-no-malloc,
   -cppcoreguidelines-owning-memory,

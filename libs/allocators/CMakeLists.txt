@@ -12,7 +12,6 @@ if(BUILD_TESTING)
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         cpp_utils_add_compile_fail_tests(allocators
-            INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/../intrusiveContainers/include;${CMAKE_CURRENT_SOURCE_DIR}/../intrusivePtr/include"
             EXPECTED
                 blockBytesTooSmall "BlockAllocator blockBytes is too small"
                 alignmentNotPowerOfTwo "BlockAllocator alignment must be a power of two"

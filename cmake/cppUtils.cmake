@@ -4,6 +4,7 @@ include(GNUInstallDirs)
 
 set(CPP_UTILS_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 set(CPP_UTILS_LIBS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../libs")
+get_filename_component(CPP_UTILS_SOURCE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 # Phase 1: declaration only. Options and metadata are registered here;
 # nothing is added to the build until cpp_utils_resolve().
@@ -20,7 +21,7 @@ function(cpp_utils_declare_library name)
     message(FATAL_ERROR "cpp_utils_declare_library: ${name} is already declared")
   endif()
   string(TOUPPER "${name}" name_upper)
-  option(CPP_UTILS_WITH_${name_upper} "Build cpp_utils::${name}" ON)
+  option(CPP_UTILS_WITH_${name_upper} "Build yautils::${name}" ON)
   set_property(GLOBAL APPEND PROPERTY _CPP_UTILS_LIBS "${name}")
   set_property(GLOBAL PROPERTY _CPP_UTILS_REQUIRES_${name} "${ARG_REQUIRES}")
   set_property(GLOBAL PROPERTY _CPP_UTILS_DIR_${name} "${CPP_UTILS_LIBS_ROOT}/${name}")
@@ -63,7 +64,7 @@ function(cpp_utils_resolve)
         string(TOUPPER "${dep}" dep_up)
         if(NOT CPP_UTILS_WITH_${dep_up})
           message(STATUS "cpp_utils: enabling ${dep} (required by ${name})")
-          set(CPP_UTILS_WITH_${dep_up} ON CACHE BOOL "Build cpp_utils::${dep}" FORCE)
+          set(CPP_UTILS_WITH_${dep_up} ON CACHE BOOL "Build yautils::${dep}" FORCE)
         endif()
       endif()
     endforeach()
@@ -103,7 +104,7 @@ function(cpp_utils_resolve)
     if(NOT EXISTS "${dir}/CMakeLists.txt")
       message(FATAL_ERROR "cpp_utils: missing ${dir}/CMakeLists.txt")
     endif()
-    add_subdirectory("${dir}" "${CMAKE_BINARY_DIR}/libs/${name}")
+    add_subdirectory("${dir}" "${CMAKE_CURRENT_BINARY_DIR}/libs/${name}")
   endforeach()
 endfunction()
 
@@ -130,7 +131,7 @@ function(cpp_utils_library name)
     endif()
     add_library(cpp_utils_${name} ${ARG_TYPE} ${ARG_SOURCES})
   endif()
-  add_library(cpp_utils::${name} ALIAS cpp_utils_${name})
+  add_library(yautils::${name} ALIAS cpp_utils_${name})
   set_target_properties(cpp_utils_${name} PROPERTIES EXPORT_NAME ${name})
 
   set(_scope INTERFACE)
@@ -150,7 +151,7 @@ function(cpp_utils_library name)
 
   get_property(reqs GLOBAL PROPERTY _CPP_UTILS_REQUIRES_${name})
   foreach(dep IN LISTS reqs)
-    target_link_libraries(cpp_utils_${name} ${_scope} cpp_utils::${dep})
+    target_link_libraries(cpp_utils_${name} ${_scope} yautils::${dep})
   endforeach()
 endfunction()
 
@@ -163,15 +164,15 @@ function(cpp_utils_add_test name)
     message(FATAL_ERROR "cpp_utils_add_test(${name}) requires at least one source file")
   endif()
   add_executable(cpp_utils_${name}_tests ${ARGN})
-  target_link_libraries(cpp_utils_${name}_tests PRIVATE cpp_utils::${name})
-  target_include_directories(cpp_utils_${name}_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+  target_link_libraries(cpp_utils_${name}_tests PRIVATE yautils::${name})
+  target_include_directories(cpp_utils_${name}_tests PRIVATE "${CPP_UTILS_SOURCE_ROOT}/tests")
   add_test(NAME cpp_utils_${name}_tests COMMAND cpp_utils_${name}_tests)
 endfunction()
 
 # Called from a lib subdir after cpp_utils_add_test: register every probe in tests/compileFail.
-# EXPECTED is an optional flat list of probe-name / diagnostic-substring pairs.
+# EXPECTED is an optional flat list of probe-name / diagnostic-substring pairs. EXTRA_SOURCES adds generated probes.
 function(cpp_utils_add_compile_fail_tests name)
-  cmake_parse_arguments(ARG "" "" "INCLUDE_DIRS;COMPILE_DEFINITIONS;EXPECTED" ${ARGN})
+  cmake_parse_arguments(ARG "" "" "EXPECTED;EXTRA_SOURCES" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "cpp_utils_add_compile_fail_tests(${name}): unexpected arguments: ${ARG_UNPARSED_ARGUMENTS}")
   endif()
@@ -184,6 +185,7 @@ function(cpp_utils_add_compile_fail_tests name)
   endif()
 
   file(GLOB compile_fail_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/compileFail/*.cpp")
+  list(APPEND compile_fail_sources ${ARG_EXTRA_SOURCES})
   foreach(source IN LISTS compile_fail_sources)
     get_filename_component(case_name "${source}" NAME_WE)
     set(expected "")
@@ -195,16 +197,19 @@ function(cpp_utils_add_compile_fail_tests name)
       math(EXPR expected_value_index "${expected_index} + 1")
       list(GET ARG_EXPECTED ${expected_value_index} expected)
     endif()
+    set(probe_target "cpp_utils_${name}_compileFail_${case_name}")
+    add_library(${probe_target} OBJECT EXCLUDE_FROM_ALL "${source}")
+    target_link_libraries(${probe_target} PRIVATE yautils::${name})
     add_test(
       NAME "cpp_utils_${name}_compileFail_${case_name}"
       COMMAND "${CMAKE_COMMAND}"
-              "-DCOMPILER=${CMAKE_CXX_COMPILER}"
-              "-DSOURCE=${source}"
-              "-DINCLUDE_DIRS=${ARG_INCLUDE_DIRS}"
-              "-DCOMPILE_DEFINITIONS=${ARG_COMPILE_DEFINITIONS}"
+              "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+              "-DTARGET=${probe_target}"
+              "-DCONFIG=$<CONFIG>"
               "-DEXPECT=${expected}"
-              -P "${CMAKE_SOURCE_DIR}/tests/runCompileFail.cmake"
+              -P "${CPP_UTILS_SOURCE_ROOT}/tests/runCompileFail.cmake"
     )
+    set_tests_properties("cpp_utils_${name}_compileFail_${case_name}" PROPERTIES RESOURCE_LOCK cpp_utils_compile_fail)
   endforeach()
 endfunction()
 
@@ -228,7 +233,7 @@ function(cpp_utils_install_package)
   endif()
   include(CMakePackageConfigHelpers)
   set(_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/cpp_utils")
-  install(EXPORT cpp_utilsTargets NAMESPACE cpp_utils:: FILE cpp_utils-targets.cmake DESTINATION "${_cmake_dir}")
+  install(EXPORT cpp_utilsTargets NAMESPACE yautils:: FILE cpp_utils-targets.cmake DESTINATION "${_cmake_dir}")
   configure_package_config_file(
     "${CPP_UTILS_CMAKE_DIR}/cppUtilsConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/cpp_utils-config.cmake"

@@ -250,6 +250,37 @@ struct Body64
     int field63;
 };
 
+#if YAUTILS_REFLECT_TEST_LIMIT < 2
+static_assert(yautils::fieldsCount<Empty>() == 0);
+static_assert(yautils::fieldsCount<OneField>() == 1);
+static_assert(std::same_as<yautils::FieldsTuple<OneField>, std::tuple<int>>);
+static_assert(std::same_as<decltype(yautils::fields(std::declval<OneField&>())), std::tuple<int&>>);
+static_assert(std::same_as<decltype(yautils::getField<0>(std::declval<OneField&>())), int&>);
+#endif
+
+template <typename T>
+concept HasFieldsCount = requires { yautils::fieldsCount<T>(); };
+
+template <typename T>
+concept HasFields = requires(T& value) { yautils::fields(value); };
+
+template <typename T>
+concept HasGetField = requires(T& value) { yautils::getField<0>(value); };
+
+template <typename T>
+concept HasForEachField = requires(T& value) { yautils::forEachField(value, [](auto&&...) {}); };
+
+template <typename T>
+concept HasForEachFieldIndex = requires { yautils::forEachFieldIndex<T>([](auto) {}); };
+
+static_assert(not HasFieldsCount<int>);
+static_assert(not HasFieldsCount<int[3]>);
+static_assert(not HasFields<int>);
+static_assert(not HasGetField<int>);
+static_assert(not HasForEachField<int>);
+static_assert(not HasForEachFieldIndex<int>);
+
+#if YAUTILS_REFLECT_TEST_LIMIT >= 2
 static_assert(yautils::fieldsCount<Empty>() == 0);
 static_assert(yautils::fieldsCount<Body>() == 2);
 static_assert(yautils::fieldsCount<Outer>() == 2);
@@ -272,7 +303,9 @@ static_assert(std::same_as<yautils::FieldType<1, ConstFields>, std::string>);
 static_assert(std::same_as<yautils::FieldType<0, VolatileFields>, int>);
 
 static_assert(yautils::fieldsCount<OneField>() == 1);
+    #if YAUTILS_REFLECT_TEST_LIMIT >= 3
 static_assert(yautils::fieldsCount<ThreeFields>() == 3);
+    #endif
 static_assert(yautils::fieldsCount<BodyWithRequiredField>() == 2);
 
 static_assert(std::same_as<yautils::FieldsTuple<Empty>, std::tuple<>>);
@@ -444,7 +477,9 @@ constexpr bool body64Coverage()
     }
 }
 static_assert(body64Coverage<yautils::maxFields, Body64>());
+#endif
 
+#if YAUTILS_REFLECT_TEST_LIMIT >= 2
 void testAccess()
 {
     Body body {.number = 41, .text = "hello"};
@@ -538,10 +573,12 @@ void testForEachFieldIndexVisitor()
     check(notCopied.calls == 2, "forEachFieldIndex invokes an lvalue visitor for each field");
     check(CopyCountingIndexVisitor::copies == 0, "forEachFieldIndex does not copy an lvalue visitor");
 }
+#endif
 }  // namespace
 
 int main()
 {
+#if YAUTILS_REFLECT_TEST_LIMIT >= 2
     testAccess();
     testFieldsView();
     testConstFields();
@@ -549,6 +586,11 @@ int main()
     testMoveOnly();
     testForEach();
     testForEachFieldIndexVisitor();
+#else
+    OneField field {42};
+    check(yautils::fieldsCount<OneField>() == 1, "single-field aggregate has one field");
+    check(yautils::getField<0>(field) == 42, "single-field access works at limit 1");
+#endif
     if (failureCount() != 0)
     {
         std::cerr << failureCount() << " check(s) failed\n";

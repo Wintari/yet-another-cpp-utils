@@ -1,37 +1,30 @@
-if(NOT DEFINED COMPILER OR NOT DEFINED SOURCE)
-    message(FATAL_ERROR "compile-fail test requires COMPILER and SOURCE")
+if(NOT DEFINED BUILD_DIR OR NOT DEFINED TARGET)
+    message(FATAL_ERROR "compile-fail test requires BUILD_DIR and TARGET")
 endif()
 
-set(compiler_args -std=c++20 -fno-exceptions -fno-rtti)
-if(DEFINED INCLUDE_DIRS)
-    foreach(include_dir IN LISTS INCLUDE_DIRS)
-        list(APPEND compiler_args "-I${include_dir}")
-    endforeach()
-endif()
-if(DEFINED COMPILE_DEFINITIONS)
-    foreach(definition IN LISTS COMPILE_DEFINITIONS)
-        list(APPEND compiler_args "-D${definition}")
-    endforeach()
+set(build_arguments --build "${BUILD_DIR}" --target "${TARGET}")
+if(DEFINED CONFIG AND NOT CONFIG STREQUAL "")
+    list(APPEND build_arguments --config "${CONFIG}")
 endif()
 
 execute_process(
-    COMMAND "${COMPILER}" ${compiler_args} -fsyntax-only "${SOURCE}"
-    RESULT_VARIABLE compile_result
-    OUTPUT_VARIABLE compile_output
-    ERROR_VARIABLE compile_error
+    COMMAND "${CMAKE_COMMAND}" ${build_arguments}
+    RESULT_VARIABLE build_result
+    OUTPUT_VARIABLE build_output
+    ERROR_VARIABLE build_error
 )
 
-if(compile_result EQUAL 0)
-    message(FATAL_ERROR "expected compilation failure: ${SOURCE}")
+if(build_result EQUAL 0)
+    message(FATAL_ERROR "expected compilation failure: ${TARGET}")
 endif()
 
-if(NOT "${compile_output}${compile_error}" MATCHES "static assertion failed")
-    message(FATAL_ERROR "compile failed without a static_assert diagnostic: ${SOURCE}\n${compile_output}${compile_error}")
+set(diagnostics "${build_output}${build_error}")
+if(NOT diagnostics MATCHES "error:")
+    message(FATAL_ERROR "compile failed without a compiler diagnostic: ${TARGET}\n${diagnostics}")
 endif()
-
 if(NOT "${EXPECT}" STREQUAL "")
-    string(FIND "${compile_output}${compile_error}" "${EXPECT}" expected_position)
+    string(FIND "${diagnostics}" "${EXPECT}" expected_position)
     if(expected_position EQUAL -1)
-        message(FATAL_ERROR "compile failed without the expected diagnostic \"${EXPECT}\": ${SOURCE}\n${compile_output}${compile_error}")
+        message(FATAL_ERROR "compile failed without the expected diagnostic \"${EXPECT}\": ${TARGET}\n${diagnostics}")
     endif()
 endif()

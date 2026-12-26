@@ -35,6 +35,22 @@ def main() -> int:
         print("Generate it first: cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON", file=sys.stderr)
         return 2
 
+    try:
+        entries = json.loads(compile_commands.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"runCppcheck: cannot read {compile_commands}: {error}", file=sys.stderr)
+        return 2
+    filtered_entries = [
+        entry
+        for entry in entries
+        if "compileFail" not in Path(entry["file"]).parts and "installConsumer" not in Path(entry["file"]).parts
+    ]
+    if not filtered_entries:
+        print("runCppcheck: no non-compile-fail translation units found.", file=sys.stderr)
+        return 2
+    filtered_compile_commands = build_dir / "compile_commands.filtered.json"
+    filtered_compile_commands.write_text(json.dumps(filtered_entries), encoding="utf-8")
+
     cppcheck = shutil.which("cppcheck")
     if not cppcheck:
         print("runCppcheck: cppcheck not found in PATH (winget install Cppcheck.Cppcheck).", file=sys.stderr)
@@ -48,7 +64,7 @@ def main() -> int:
     jobs = args.jobs or (os.cpu_count() or 1)
     command = [
         cppcheck,
-        f"--project={compile_commands}",
+        f"--project={filtered_compile_commands}",
         f"--std={profile.get('std', 'c++20')}",
         f"--enable={profile.get('enable', 'warning,style,performance,portability')}",
         "--inline-suppr",

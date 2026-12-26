@@ -4,6 +4,7 @@
 
 void instantiate()
 {
-    yautils::allocators::BlockAllocator<sizeof(void*) - 1, alignof(void*), 1> allocator;
+    yautils::allocators::BlockAllocator<sizeof(yautils::allocators::details::FreeBlock) - 1, alignof(void*), 1>
+        allocator;
     static_cast<void>(allocator);
 }

@@ -248,12 +248,16 @@ void testMoveAndSwap()
     yautils::intrusive::Ptr<ManualTarget> source(raw);
 
     yautils::intrusive::Ptr<ManualTarget> moved(std::move(source));
-    check(source.get() == nullptr and not static_cast<bool>(source), "move construction empties the source");
+    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is under test
+    check(source.get() == nullptr and
+              not static_cast<bool>(source),  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+          "move construction empties the source");
     check(moved.get() == raw and raw->references == 1, "move construction transfers the reference unchanged");
 
     yautils::intrusive::Ptr<ManualTarget> assigned;
     assigned = std::move(moved);
-    check(moved.get() == nullptr, "move assignment empties the source");
+    check(moved.get() == nullptr,  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+          "move assignment empties the source");
     check(assigned.get() == raw and raw->references == 1, "move assignment transfers the reference unchanged");
     assigned = std::move(assigned);
     check(assigned.get() == raw and raw->references == 1, "self-move assignment is harmless");
@@ -262,7 +266,10 @@ void testMoveAndSwap()
     yautils::intrusive::Ptr<ManualTarget> second(new ManualTarget(13));
     const auto*                           firstRaw = first.get();
     second                                         = std::move(first);
-    check(second.get() == firstRaw and firstRaw->references == 1 and first.get() == nullptr,
+    check(second.get() == firstRaw and
+              firstRaw->references == 1 and  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+              // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is under test
+              first.get() == nullptr,
           "move assignment handles a non-empty destination");
     check(ManualTarget::destroyed == 1, "move assignment releases the old destination exactly once");
 
@@ -322,7 +329,8 @@ void testInheritanceConversion()
     {
         yautils::intrusive::Ptr<PolymorphicDerived> derived(new PolymorphicDerived(8));
         yautils::intrusive::Ptr<PolymorphicBase>    base(std::move(derived));
-        check(derived.get() == nullptr, "converting move empties the source");
+        check(derived.get() == nullptr,  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+              "converting move empties the source");
         base.reset();
         check(PolymorphicBase::destroyed == 2, "converting move preserves unique ownership");
     }
@@ -344,7 +352,10 @@ void testInheritanceConversion()
         yautils::intrusive::Ptr<PolymorphicBase>    base(new PolymorphicBase);
         base = std::move(derived);
         check(PolymorphicBase::destroyed == 5, "converting move assignment releases the old destination");
-        check(derived.get() == nullptr and base.get() != nullptr, "converting move assignment transfers ownership");
+        // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is under test
+        check(derived.get() == nullptr and
+                  base.get() != nullptr,  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+              "converting move assignment transfers ownership");
         base.reset();
         check(PolymorphicBase::destroyed == 6, "converting move-assigned target is destroyed once");
     }

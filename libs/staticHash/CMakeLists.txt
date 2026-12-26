@@ -8,7 +8,6 @@ if(BUILD_TESTING)
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         cpp_utils_add_compile_fail_tests(staticHash
-            INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
             EXPECTED
                 boolKey "unsigned integer key type"
                 constKey "unsigned integer key type"
@@ -18,7 +17,6 @@ if(BUILD_TESTING)
                 stringKey "unsigned integer key type"
                 duplicateKey "keys must be distinct"
                 duplicateZeroKey "keys must be distinct"
-                valueType "values must be default-constructible"
                 tooManyKeys "supports at most maxKeys entries"
         )
     endif()
