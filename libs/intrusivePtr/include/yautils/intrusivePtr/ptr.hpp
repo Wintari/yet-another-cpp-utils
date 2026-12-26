@@ -130,7 +130,7 @@ public:
         {
             std::terminate();
         }
-        return value;
+        return value;  // NOLINT(clang-analyzer-cplusplus.NewDelete): analyzer does not model the intrusive refcount
     }
 
     [[nodiscard]] explicit operator bool() const noexcept { return value != nullptr; }
