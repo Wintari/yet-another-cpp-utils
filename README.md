@@ -1,58 +1,66 @@
 # yet-another-cpp-utils
 
-> Небольшие C++20-библиотеки и CMake-каркас для них: `expected` (`yautils::Expected`), минимальная рефлексия `reflect`, compile-time хеш-таблицы `staticHash`, интрузивные контейнеры `intrusiveContainers`, интрузивный умный указатель `intrusivePtr`, блочный аллокатор и arena `allocators`.
-
-| | |
-|---|---|
-| Slug | `yet-another-cpp-utils` |
-| Статус | `active` |
-| Стек | C++20, CMake ≥3.26 |
+Небольшие header-only C++20-библиотеки для повседневных задач. Общая политика: C++20 concepts, без исключений и RTTI (`-fno-exceptions -fno-rtti`), все операции `noexcept`; нарушение предусловия ведёт к `std::terminate`.
 
 ## Библиотеки
 
-- [`libs/expected`](libs/expected/README.md) — минималистичный `Expected<ValueT, ErrorT>` и `Expected<void, ErrorT>` для C++20, без исключений: `map`, `mapError`, `andThen`, `orElse`, `valueOr` и др.
-- [`libs/reflect`](libs/reflect/README.md) — `yautils::fieldsCount`, `yautils::fields`, `yautils::FieldsTuple`, `yautils::FieldType`, `yautils::getField` и `yautils::forEachField` для простых агрегатов до `maxFields` полей (по умолчанию 64).
-- [`libs/staticHash`](libs/staticHash/README.md) — compile-time неизменяемая map `yautils::staticHash::makeMap` для беззнаковых целочисленных ключей: одна таблица, plan по `maxProbe`, выбор perfect-ёмкости и bounded lookup; максимум — `yautils::staticHash::maxKeys` (1024).
-- [`libs/intrusiveContainers`](libs/intrusiveContainers/README.md) — интрузивный односвязный список `yautils::intrusive::List`, а также `Stack` и `Queue` поверх него: ссылки хранятся в самих элементах, контейнеры не владеют элементами и не выделяют память.
-- [`libs/intrusivePtr`](libs/intrusivePtr/README.md) — `yautils::intrusive::Ptr<ValueT>`, атомарный CRTP-счётчик `RefCounted<DerivedT>` и `make<ValueT>(...)`: владение без control block и отдельных аллокаций.
-- [`libs/allocators`](libs/allocators/README.md) — `yautils::allocators::BlockAllocator<...>` с явным выравниванием и LIFO-повтором, нетемплейная bump-arena с `reset`, `create`/`createArray`, concept `BlockSource` и `makeArena`.
+| Библиотека | Что даёт | Заголовок |
+|---|---|---|
+| [`expected`](libs/expected/README.md) | `Expected<ValueT, ErrorT>`, `Expected<void, ErrorT>`, `Unexpected`; `map`, `mapError`, `andThen`, `orElse` | `<yautils/expected.hpp>` |
+| [`reflect`](libs/reflect/README.md) | число полей, tuple ссылок, доступ по индексу, обход полей простого агрегата | `<yautils/reflect.hpp>` |
+| [`staticHash`](libs/staticHash/README.md) | compile-time таблица `makeMap<entries>()` для беззнаковых ключей | `<yautils/staticHash/map.hpp>` |
+| [`intrusiveContainers`](libs/intrusiveContainers/README.md) | интрузивные `List`, `Stack`, `Queue` без аллокаций | `<yautils/intrusiveContainers/list.hpp>` |
+| [`intrusivePtr`](libs/intrusivePtr/README.md) | `Ptr<ValueT>`, `RefCounted<DerivedT>`, `make<ValueT>()` | `<yautils/intrusivePtr/ptr.hpp>` |
+| [`allocators`](libs/allocators/README.md) | `BlockAllocator`, `Arena`, `BlockSource` | `<yautils/allocators/arena.hpp>` |
 
-## Процесс
+## Быстрый старт
 
-Работаем по схеме **spec → test → code**: сначала фиксируем поведение в OpenSpec-спеке, затем тест, затем реализация. Code-репозиторий живёт в контейнере `projects/yet-another-cpp-utils/`; инструкции — в соседнем `../AGENTS.md`, OpenSpec-store — в `../spec/` (store id `yet-another-cpp-utils`).
-
-## Цель
-
-Общий дом для небольших независимых C++20-библиотек и CMake-каркаса. API строится на C++20 concepts, без исключений и RTTI: все операции noexcept, библиотеки компилируются с `-fno-exceptions -fno-rtti`, нарушение предусловия вызывает `std::terminate`. Имена: camelCase для функций, переменных, файлов и папок; CamelCase для типов; value-параметры шаблонов — camelCase; snake_case запрещён. Заголовки проекта `yautils/...` подключаются через угловые скобки: `#include <yautils/...>`. Исключения — конвенционные имена инструментов (`CMakeLists.txt`, `README.md`, OpenSpec change-id и т.п.).
-
-## Структура
-
-```text
-cmake/cppUtils.cmake             # declare → resolve → library/test/install helpers
-cmake/cppUtilsConfig.cmake.in    # шаблон пакета для install/find_package
-CMakeLists.txt                  # cpp_utils_declare_library(...) — декларации библиотек
-libs/expected/                  # expected: include/yautils/expected.hpp
-libs/reflect/                   # reflect: include/yautils/reflect.hpp + CMake-генератор полевых overloads
-libs/staticHash/                # staticHash: include/yautils/staticHash/map.hpp
-libs/intrusiveContainers/       # intrusiveContainers: include/yautils/intrusiveContainers/{link,list,stack,queue}.hpp
-libs/intrusivePtr/              # intrusivePtr: include/yautils/intrusivePtr/{ptr,refCounted}.hpp
-libs/allocators/                 # allocators: include/yautils/allocators/{blockAllocator,blockSource,arena}.hpp
-libs/README.md                  # как добавить под-библиотеку
+```cmake
+find_package(cpp_utils CONFIG REQUIRED)
+target_link_libraries(app PRIVATE yautils::expected yautils::staticHash)
 ```
 
-В code-репозитории нет `openspec/`, спек и changes: работа с ИИ и OpenSpec ведётся из контейнера проекта `projects/yet-another-cpp-utils/`, где лежат `AGENTS.md` и `spec/`. Команды OpenSpec запускай с `--store yet-another-cpp-utils`.
+Библиотеки — отдельные цели: `yautils::expected`, `yautils::reflect`, `yautils::staticHash`, `yautils::intrusiveContainers`, `yautils::intrusivePtr`, `yautils::allocators`. `allocators` транзитивно подключает `intrusiveContainers` и `intrusivePtr`. Если проект подключён через `add_subdirectory`, используйте те же цели.
 
-## Как добавить библиотеку
+```cpp
+#include <yautils/expected.hpp>
 
-1. Добавь строку `cpp_utils_declare_library(<name> [REQUIRES ...])` прямо в корневой `CMakeLists.txt` (после `include(.../cmake/cppUtils.cmake)`). Это создаёт option `CPP_UTILS_WITH_<NAME>` (по умолчанию ON).
-2. В `libs/<name>/CMakeLists.txt` вызови `cpp_utils_library(<name>)`, `cpp_utils_add_test(...)`, `cpp_utils_install(<name>)`.
-3. Положи заголовки в `libs/<name>/include/yautils/<name>/` (отдельный header на сущность; `intrusiveContainers` и `intrusivePtr` делят namespace `yautils::intrusive`, `allocators` — `yautils::allocators`), тесты — в `libs/<name>/tests/`.
+yautils::Expected<int, int> parse(bool ok)
+{
+    if (ok)
+    {
+        return 42;
+    }
+    return yautils::Expected<int, int>(yautils::unexpect, 7);
+}
 
-`cpp_utils_resolve()` включит требуемые зависимости (`REQUIRES`) автоматически, проверит циклы и подключит только включённые подпапки. Подробнее — `libs/README.md`.
+auto result = parse(true).map([](int value) { return value * 2; });
+```
+
+## Возможности
+
+- header-only: нечего линковать, кроме целей-интерфейсов CMake;
+- ограничения API выражены C++20 concepts;
+- предсказуемая обработка ошибок без исключений: `Expected` возвращает значение или ошибку, аллокаторы — `nullptr`;
+- `reflect` и `staticHash` работают на этапе компиляции, без RTTI и runtime-инициализации;
+- интрузивные контейнеры и `Ptr` не выделяют память под элементы и control block;
+- `BlockAllocator` и `Arena` поддерживают явное выравнивание и повторное использование памяти.
+
+## Ограничения
+
+- поддерживаются Clang и GCC; MSVC отдельно не проверялся;
+- `expected` — упрощённая альтернатива `std::expected`: без сравнений, конверсий между `Expected` разных типов и `weak`-механизмов;
+- `reflect` работает только с простыми агрегатами: без базовых классов, массивов, ссылок и bit-field;
+- `staticHash` — только неизменяемая map с беззнаковыми ключами не шире 64 бит, максимум 1024 записи; худшая сложность поиска не O(1);
+- интрузивные контейнеры и `Ptr` требуют внешней синхронизации; циклы и `weak_ptr` не поддерживаются;
+- подробные ограничения каждой библиотеки — в её README.
+
+## Конфигурация CMake
+
+- `CPP_UTILS_WITH_<NAME>=OFF` — не собирать библиотеку; по умолчанию включены все. Зависимость может включить нужную библиотеку заново.
+- `CPP_UTILS_REFLECT_MAX_FIELDS` — лимит полей `reflect`, по умолчанию 64; допустимо любое положительное целое.
 
 ## Checks
-
-Запускать в окружении MSYS2 clang64 (`D:\msys64\clang64.exe`): там в PATH clang++, clangd, clang-format, clang-tidy, CMake и Ninja. DSH LSP использует `D:\msys64\clang64\bin\clangd.exe` — тот же тулчейн.
 
 ```powershell
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -61,18 +69,11 @@ ctest --test-dir build --output-on-failure
 python runClangFormat.py
 python runClangTidy.py --build-dir build
 python runCppcheck.py --build-dir build
-openspec validate --all --store yet-another-cpp-utils
 ```
 
-`runClangFormat.py` проверяет все отслеживаемые `*.cpp` и `*.hpp`; `runClangTidy.py` берёт translation units из `compile_commands.json`, исключая compile-fail и install consumer. `runCppcheck.py` требует `cppcheck` (2.23.0) в PATH. Для `python runCppcheck.py` из PowerShell добавь `C:\Program Files\Cppcheck`, если его ещё нет в PATH.
+`runClangTidy.py` берёт translation units из `compile_commands.json` и пропускает compile-fail/install-consumer пробы. `runCppcheck.py` требует `cppcheck` в PATH. CI дополнительно собирает проект с ASan+UBSan и запускает линтеры.
 
-CI также запускает job `lint` (Ubuntu 24.04) с зафиксированными `clang-format` 23.1.8 (pip), `clang-tidy-18` 18.1.3-1ubuntu1 и `cppcheck` 2.23.0 (собирается из тега исходников): форматирование, clang-tidy с `--warnings-as-errors=*` и `runCppcheck.py`. Отдельный job `sanitizers` собирает проект с Clang ASan+UBSan и запускает все тесты.
+## Для разработчиков
 
-Максимум полей `reflect` по умолчанию — 64; его можно переопределить при configure: `-DCPP_UTILS_REFLECT_MAX_FIELDS=32`. Значение доступно как `yautils::maxFields`; generated header лежит в build и ставится вместе с библиотекой. Тесты учитывают текущий лимит, а CI дополнительно собирает и проверяет конфигурацию с лимитом 8.
-
-Максимум ключей `staticHash` фиксирован в библиотеке — 1024; он доступен как `yautils::staticHash::maxKeys`. CMake-настройки `CPP_UTILS_STATIC_HASH_MAX_KEYS` больше нет: при `N > maxKeys` компиляция завершается ошибкой.
-
-## Ссылки
-
-- OpenSpec: `../spec/openspec/specs/` (capability-спеки в store `yet-another-cpp-utils`)
-- Общие практики C++: хаб `yet-another-pet-projects` → `templates/cpp/PRACTICES.md`
+- как добавить под-библиотеку — [`libs/README.md`](libs/README.md);
+- настройки форматирования и статического анализа — `.clang-format`, `.clang-tidy`, `cppcheckProfile.json`.

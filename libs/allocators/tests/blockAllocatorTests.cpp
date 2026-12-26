@@ -169,7 +169,9 @@ void testGeometry()
     verifyChunkGeometry<17, 32, 8>();
     verifyChunkGeometry<24, 8, 4>();
     verifyChunkGeometry<17, 8, 3>();
-    verifyChunkGeometry<sizeof(void*), alignof(void*), 1>();
+    verifyChunkGeometry<sizeof(yautils::allocators::details::FreeBlock),
+                        alignof(yautils::allocators::details::FreeBlock),
+                        1>();
     verifyChunkGeometry<4096, 4096, 8>();
 }
 

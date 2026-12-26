@@ -6,14 +6,35 @@ file(TO_CMAKE_PATH "${SOURCE_DIR}/cmake/cppUtils.cmake" resolver_include)
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 
+function(runResolverFixture fixtureName projectText)
+    set(fixtureSource "${WORK_DIR}/${fixtureName}-source")
+    set(fixtureBuild "${WORK_DIR}/${fixtureName}-build")
+    file(MAKE_DIRECTORY "${fixtureSource}")
+    string(REPLACE "@RESOLVER_CMAKE@" "${resolver_include}" projectText "${projectText}")
+    file(WRITE "${fixtureSource}/CMakeLists.txt" "${projectText}")
+    set(configureArguments -S "${fixtureSource}" -B "${fixtureBuild}")
+    if(DEFINED GENERATOR)
+        list(APPEND configureArguments -G "${GENERATOR}")
+    endif()
+    if(DEFINED MAKE_PROGRAM)
+        list(APPEND configureArguments "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}")
+    endif()
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" ${configureArguments} ${ARGN}
+        RESULT_VARIABLE fixtureResult
+        OUTPUT_VARIABLE fixtureOutput
+        ERROR_VARIABLE fixtureError
+    )
+    set(resolverResult "${fixtureResult}" PARENT_SCOPE)
+    set(resolverOutput "${fixtureOutput}${fixtureError}" PARENT_SCOPE)
+endfunction()
+
 # Dependency auto-enable and topological order.
-set(enable_source "${WORK_DIR}/enable-source")
-set(enable_build "${WORK_DIR}/enable-build")
-set(enable_libs "${enable_source}/libs")
+set(enable_libs "${WORK_DIR}/enable-source/libs")
 file(MAKE_DIRECTORY "${enable_libs}/leaf" "${enable_libs}/dependent")
 file(WRITE "${enable_libs}/leaf/CMakeLists.txt" "# leaf fixture\n")
 file(WRITE "${enable_libs}/dependent/CMakeLists.txt" "# dependent fixture\n")
-set(enable_project [=[
+set(enableProject [=[
 cmake_minimum_required(VERSION 3.26)
 project(cpp_utils_resolver_enable LANGUAGES NONE)
 include("@RESOLVER_CMAKE@")
@@ -24,65 +45,30 @@ cpp_utils_resolve()
 get_property(enabled GLOBAL PROPERTY _CPP_UTILS_ENABLED)
 message(STATUS "RESOLVER_FIXTURE_ENABLED=${enabled}")
 ]=])
-string(REPLACE "@RESOLVER_CMAKE@" "${resolver_include}" enable_project "${enable_project}")
-string(REPLACE "@FIXTURE_LIBS@" "${enable_libs}" enable_project "${enable_project}")
-file(WRITE "${enable_source}/CMakeLists.txt" "${enable_project}")
-set(resolver_configure_args -S "${enable_source}" -B "${enable_build}")
-if(DEFINED GENERATOR)
-    list(APPEND resolver_configure_args -G "${GENERATOR}")
+string(REPLACE "@FIXTURE_LIBS@" "${enable_libs}" enableProject "${enableProject}")
+runResolverFixture(enable "${enableProject}" -DCPP_UTILS_WITH_LEAF=OFF -DCPP_UTILS_WITH_DEPENDENT=ON)
+if(NOT resolverResult EQUAL 0)
+    message(FATAL_ERROR "resolver auto-enable fixture failed: ${resolverOutput}")
 endif()
-if(DEFINED MAKE_PROGRAM)
-    list(APPEND resolver_configure_args "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}")
-endif()
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" ${resolver_configure_args}
-            -DCPP_UTILS_WITH_LEAF=OFF -DCPP_UTILS_WITH_DEPENDENT=ON
-    RESULT_VARIABLE enable_result
-    OUTPUT_VARIABLE enable_output
-    ERROR_VARIABLE enable_error
-)
-if(NOT enable_result EQUAL 0)
-    message(FATAL_ERROR "resolver auto-enable fixture failed: ${enable_output}${enable_error}")
-endif()
-if(NOT enable_output MATCHES "RESOLVER_FIXTURE_ENABLED=leaf;dependent")
-    message(FATAL_ERROR "resolver auto-enable fixture produced unexpected order: ${enable_output}${enable_error}")
+if(NOT resolverOutput MATCHES "RESOLVER_FIXTURE_ENABLED=leaf;dependent")
+    message(FATAL_ERROR "resolver auto-enable fixture produced unexpected order: ${resolverOutput}")
 endif()
 
 # Unknown dependency must be rejected.
-set(unknown_source "${WORK_DIR}/unknown-source")
-set(unknown_build "${WORK_DIR}/unknown-build")
-file(MAKE_DIRECTORY "${unknown_source}")
-set(unknown_project [=[
+set(unknownProject [=[
 cmake_minimum_required(VERSION 3.26)
 project(cpp_utils_resolver_unknown LANGUAGES NONE)
 include("@RESOLVER_CMAKE@")
 cpp_utils_declare_library(alpha REQUIRES missing)
 cpp_utils_resolve()
 ]=])
-string(REPLACE "@RESOLVER_CMAKE@" "${resolver_include}" unknown_project "${unknown_project}")
-file(WRITE "${unknown_source}/CMakeLists.txt" "${unknown_project}")
-set(resolver_configure_args -S "${unknown_source}" -B "${unknown_build}")
-if(DEFINED GENERATOR)
-    list(APPEND resolver_configure_args -G "${GENERATOR}")
-endif()
-if(DEFINED MAKE_PROGRAM)
-    list(APPEND resolver_configure_args "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}")
-endif()
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" ${resolver_configure_args}
-    RESULT_VARIABLE unknown_result
-    OUTPUT_VARIABLE unknown_output
-    ERROR_VARIABLE unknown_error
-)
-if(unknown_result EQUAL 0 OR NOT "${unknown_output}${unknown_error}" MATCHES "requires unknown library missing")
-    message(FATAL_ERROR "resolver unknown-dependency check failed: ${unknown_output}${unknown_error}")
+runResolverFixture(unknown "${unknownProject}")
+if(resolverResult EQUAL 0 OR NOT resolverOutput MATCHES "requires unknown library missing")
+    message(FATAL_ERROR "resolver unknown-dependency check failed: ${resolverOutput}")
 endif()
 
 # A dependency cycle must be rejected.
-set(cycle_source "${WORK_DIR}/cycle-source")
-set(cycle_build "${WORK_DIR}/cycle-build")
-file(MAKE_DIRECTORY "${cycle_source}")
-set(cycle_project [=[
+set(cycleProject [=[
 cmake_minimum_required(VERSION 3.26)
 project(cpp_utils_resolver_cycle LANGUAGES NONE)
 include("@RESOLVER_CMAKE@")
@@ -90,21 +76,7 @@ cpp_utils_declare_library(alpha REQUIRES beta)
 cpp_utils_declare_library(beta REQUIRES alpha)
 cpp_utils_resolve()
 ]=])
-string(REPLACE "@RESOLVER_CMAKE@" "${resolver_include}" cycle_project "${cycle_project}")
-file(WRITE "${cycle_source}/CMakeLists.txt" "${cycle_project}")
-set(resolver_configure_args -S "${cycle_source}" -B "${cycle_build}")
-if(DEFINED GENERATOR)
-    list(APPEND resolver_configure_args -G "${GENERATOR}")
-endif()
-if(DEFINED MAKE_PROGRAM)
-    list(APPEND resolver_configure_args "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}")
-endif()
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" ${resolver_configure_args}
-    RESULT_VARIABLE cycle_result
-    OUTPUT_VARIABLE cycle_output
-    ERROR_VARIABLE cycle_error
-)
-if(cycle_result EQUAL 0 OR NOT "${cycle_output}${cycle_error}" MATCHES "dependency cycle among")
-    message(FATAL_ERROR "resolver cycle check failed: ${cycle_output}${cycle_error}")
+runResolverFixture(cycle "${cycleProject}")
+if(resolverResult EQUAL 0 OR NOT resolverOutput MATCHES "dependency cycle among")
+    message(FATAL_ERROR "resolver cycle check failed: ${resolverOutput}")
 endif()

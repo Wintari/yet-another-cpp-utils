@@ -10,7 +10,6 @@ if(BUILD_TESTING)
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         cpp_utils_add_compile_fail_tests(intrusivePtr
-            INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
             EXPECTED
                 nonFinalRefCounted "RefCounted<DerivedT> requires DerivedT to be final or have a virtual destructor"
                 throwingDeleter "RefCounted deleter must be noexcept-invocable with DerivedT*"

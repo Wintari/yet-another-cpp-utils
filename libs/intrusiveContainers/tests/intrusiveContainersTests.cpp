@@ -197,14 +197,15 @@ void testMoveSemantics()
     source.pushBack(&first);
     source.pushBack(&second);
     List              moved(std::move(source));
-    const std::size_t movedFromSize = source.size();
+    const std::size_t movedFromSize = source.size();  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
     check(source.empty() and movedFromSize == 0, "moved-from list is empty");
     check(moved.front() == &first and moved.back() == &second and moved.size() == 2, "move keeps the sequence");
 
     List destination;
     destination.pushBack(&third);
-    destination                        = std::move(moved);
-    const std::size_t assignedFromSize = moved.size();
+    destination = std::move(moved);
+    const std::size_t assignedFromSize =
+        moved.size();  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
     check(moved.empty() and assignedFromSize == 0, "move assignment empties its source");
     check(destination.front() == &first and destination.back() == &second and destination.size() == 2,
           "move assignment replaces the destination sequence");
@@ -232,7 +233,10 @@ void testStackAdapter()
     source.push(&first);
     source.push(&second);
     Stack moved(std::move(source));
-    check(source.empty() and moved.top() == &second and moved.size() == 2, "moving a stack keeps LIFO order");
+    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is under test
+    check(source.empty() and moved.top() == &second and
+              moved.size() == 2,  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+          "moving a stack keeps LIFO order");
 }
 
 void testQueueAdapter()
@@ -259,7 +263,10 @@ void testQueueAdapter()
     source.push(&first);
     source.push(&second);
     Queue moved(std::move(source));
-    check(source.empty() and moved.front() == &first and moved.back() == &second and moved.size() == 2,
+    // NOLINTNEXTLINE(bugprone-use-after-move, clang-analyzer-cplusplus.Move): moved-from state is under test
+    check(source.empty() and moved.front() == &first and
+              moved.back() == &second and  // NOLINT(bugprone-use-after-move, clang-analyzer-cplusplus.Move)
+              moved.size() == 2,
           "moving a queue keeps FIFO order");
 }
 

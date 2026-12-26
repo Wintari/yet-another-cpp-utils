@@ -30,6 +30,19 @@ struct ArenaBlockHeader final : intrusive::Link<ArenaBlockHeader>
 using AllocateBlockFunction = void* (*)(void*) noexcept;
 using ReleaseBlockFunction  = void (*)(void*, void*) noexcept;
 
+struct ArenaGeometry
+{
+    std::size_t blockSize      = 0;
+    std::size_t blockAlignment = 0;
+};
+
+struct ArenaSource
+{
+    void*                 context       = nullptr;
+    AllocateBlockFunction allocateBlock = nullptr;
+    ReleaseBlockFunction  releaseBlock  = nullptr;
+};
+
 struct ArenaDeleter
 {
     void operator()(Arena* arena) const noexcept;
@@ -53,20 +66,19 @@ constexpr std::size_t worstFirstBlockPadding(std::size_t headerBytes,
     return headerRemainder == 0 ? arenaAlignment - blockAlignment : arenaAlignment - headerRemainder;
 }
 
-// Preconditions: blockSize >= sizeof(ArenaBlockHeader) and blockAlignment is a non-zero power of two.
-inline std::byte* alignedBlockPayload(std::byte*  base,
-                                      std::size_t blockSize,
-                                      std::size_t blockAlignment,
-                                      std::size_t alignment,
-                                      std::size_t size) noexcept
+// Preconditions: geometry.blockSize >= sizeof(ArenaBlockHeader) and geometry.blockAlignment is a non-zero power of two.
+inline std::byte* alignedBlockPayload(std::byte*           base,
+                                      const ArenaGeometry& geometry,
+                                      std::size_t          alignment,
+                                      std::size_t          size) noexcept
 {
-    if ((reinterpret_cast<std::uintptr_t>(base) & (blockAlignment - 1)) != 0)
+    if ((reinterpret_cast<std::uintptr_t>(base) & (geometry.blockAlignment - 1)) != 0)
     {
         return nullptr;
     }
 
     constexpr std::size_t headerBytes        = sizeof(ArenaBlockHeader);
-    const std::size_t     afterHeader        = blockSize - headerBytes;
+    const std::size_t     afterHeader        = geometry.blockSize - headerBytes;
     const auto            afterHeaderAddress = reinterpret_cast<std::uintptr_t>(base) + headerBytes;
     const std::size_t     padding            = alignmentPadding(afterHeaderAddress, alignment);
     if (padding > afterHeader or size > afterHeader - padding)
@@ -76,11 +88,7 @@ inline std::byte* alignedBlockPayload(std::byte*  base,
     return base + headerBytes + padding;
 }
 
-inline Arena* createArena(std::size_t           blockSize,
-                          std::size_t           blockAlignment,
-                          void*                 context,
-                          AllocateBlockFunction allocateBlock,
-                          ReleaseBlockFunction  releaseBlock) noexcept;
+inline Arena* createArena(ArenaGeometry geometry, const ArenaSource& source) noexcept;
 
 template <BlockSource SourceT>
 void* allocateBlockFromSource(void* context) noexcept
@@ -157,31 +165,18 @@ public:
     }
 
 private:
+    using Geometry = details::ArenaGeometry;
+    using Source   = details::ArenaSource;
+
     friend struct details::ArenaDeleter;
 
-    friend Arena* details::createArena(std::size_t                    blockSize,
-                                       std::size_t                    blockAlignment,
-                                       void*                          context,
-                                       details::AllocateBlockFunction allocateBlock,
-                                       details::ReleaseBlockFunction  releaseBlock) noexcept;
+    friend Arena* details::createArena(Geometry geometry, const Source& source) noexcept;
 
-    struct SourceOperations
-    {
-        void*                          context       = nullptr;
-        details::AllocateBlockFunction allocateBlock = nullptr;
-        details::ReleaseBlockFunction  releaseBlock  = nullptr;
-    };
-
-    Arena(std::size_t      blockSize,
-          std::size_t      blockAlignment,
-          std::byte*       cursor,
-          std::byte*       end,
-          SourceOperations source) noexcept
+    Arena(Geometry geometry, std::byte* cursor, std::byte* end, const Source& source) noexcept
         : cursor(cursor)
         , end(end)
-        , blockSizeValue(blockSize)
-        , blockAlignmentValue(blockAlignment)
-        , sourceOperations(source)
+        , geometry(geometry)
+        , source(source)
     {
     }
 
@@ -190,56 +185,46 @@ private:
     std::byte*                                 cursor = nullptr;
     std::byte*                                 end    = nullptr;
     intrusive::List<details::ArenaBlockHeader> blocks;
-    std::size_t                                blockSizeValue      = 0;
-    std::size_t                                blockAlignmentValue = 0;
-    SourceOperations                           sourceOperations;
+    Geometry                                   geometry;
+    Source                                     source;
 };
 
-inline Arena* details::createArena(std::size_t           blockSize,
-                                   std::size_t           blockAlignment,
-                                   void*                 context,
-                                   AllocateBlockFunction allocateBlock,
-                                   ReleaseBlockFunction  releaseBlock) noexcept
+inline Arena* details::createArena(ArenaGeometry geometry, const ArenaSource& source) noexcept
 {
-    if (blockSize == 0 or not std::has_single_bit(blockAlignment) or blockAlignment < alignof(void*) or
-        allocateBlock == nullptr or releaseBlock == nullptr)
+    if (geometry.blockSize == 0 or not std::has_single_bit(geometry.blockAlignment) or
+        geometry.blockAlignment < alignof(void*) or source.allocateBlock == nullptr or source.releaseBlock == nullptr)
     {
         return nullptr;
     }
 
     constexpr std::size_t headerBytes = sizeof(ArenaBlockHeader);
-    if (blockSize < headerBytes)
+    if (geometry.blockSize < headerBytes)
     {
         return nullptr;
     }
-    const std::size_t afterHeader  = blockSize - headerBytes;
-    const std::size_t worstPadding = worstFirstBlockPadding(headerBytes, blockAlignment, alignof(Arena));
+    const std::size_t afterHeader  = geometry.blockSize - headerBytes;
+    const std::size_t worstPadding = worstFirstBlockPadding(headerBytes, geometry.blockAlignment, alignof(Arena));
     if (afterHeader < worstPadding or afterHeader - worstPadding < sizeof(Arena))
     {
         return nullptr;
     }
 
-    void* block = allocateBlock(context);
+    void* block = source.allocateBlock(source.context);
     if (block == nullptr)
     {
         return nullptr;
     }
 
     auto* base         = static_cast<std::byte*>(block);
-    auto* arenaAddress = alignedBlockPayload(base, blockSize, blockAlignment, alignof(Arena), sizeof(Arena));
+    auto* arenaAddress = alignedBlockPayload(base, geometry, alignof(Arena), sizeof(Arena));
     if (arenaAddress == nullptr)
     {
-        releaseBlock(context, block);
+        source.releaseBlock(source.context, block);
         return nullptr;
     }
 
     auto* blockHeader = ::new(base) ArenaBlockHeader();
-    auto* arena       = ::new(arenaAddress) Arena(
-        blockSize,
-        blockAlignment,
-        arenaAddress + sizeof(Arena),
-        base + blockSize,
-        Arena::SourceOperations {.context = context, .allocateBlock = allocateBlock, .releaseBlock = releaseBlock});
+    auto* arena = ::new(arenaAddress) Arena(geometry, arenaAddress + sizeof(Arena), base + geometry.blockSize, source);
     arena->blocks.pushFront(blockHeader);
     return arena;
 }
@@ -272,45 +257,45 @@ inline void Arena::reset() noexcept
     while (blocks.size() > 1)
     {
         auto* blockHeader = blocks.popFront();
-        sourceOperations.releaseBlock(sourceOperations.context, blockHeader);
+        source.releaseBlock(source.context, blockHeader);
     }
 
     cursor = reinterpret_cast<std::byte*>(this) + sizeof(Arena);
-    end    = reinterpret_cast<std::byte*>(blocks.back()) + blockSizeValue;
+    end    = reinterpret_cast<std::byte*>(blocks.back()) + geometry.blockSize;
 }
 
 inline std::byte* Arena::growAndAllocate(std::size_t size, std::size_t alignment) noexcept
 {
     constexpr std::size_t headerBytes = sizeof(details::ArenaBlockHeader);
-    if (size > blockSizeValue - headerBytes)
+    if (size > geometry.blockSize - headerBytes)
     {
         return nullptr;
     }
 
-    void* block = sourceOperations.allocateBlock(sourceOperations.context);
+    void* block = source.allocateBlock(source.context);
     if (block == nullptr)
     {
         return nullptr;
     }
 
     auto* base   = static_cast<std::byte*>(block);
-    auto* result = details::alignedBlockPayload(base, blockSizeValue, blockAlignmentValue, alignment, size);
+    auto* result = details::alignedBlockPayload(base, geometry, alignment, size);
     if (result == nullptr)
     {
-        sourceOperations.releaseBlock(sourceOperations.context, block);
+        source.releaseBlock(source.context, block);
         return nullptr;
     }
 
     auto* blockHeader = ::new(base) details::ArenaBlockHeader();
     blocks.pushFront(blockHeader);
     cursor = result + size;
-    end    = base + blockSizeValue;
+    end    = base + geometry.blockSize;
     return result;
 }
 
 inline void details::ArenaDeleter::operator()(Arena* arena) const noexcept
 {
-    const auto operations      = arena->sourceOperations;
+    const auto operations      = arena->source;
     auto       remainingBlocks = std::move(arena->blocks);
     arena->~Arena();
     while (auto* blockHeader = remainingBlocks.popFront())
@@ -322,22 +307,27 @@ inline void details::ArenaDeleter::operator()(Arena* arena) const noexcept
 template <BlockSource SourceT>
 [[nodiscard]] intrusive::Ptr<Arena> makeArena(SourceT& source) noexcept
 {
-    const auto blockSize      = static_cast<std::size_t>(source.blockSize());
-    const auto blockAlignment = static_cast<std::size_t>(source.blockAlignment());
-    return intrusive::Ptr<Arena>(details::createArena(blockSize,
-                                                      blockAlignment,
-                                                      &source,
-                                                      &details::allocateBlockFromSource<SourceT>,
-                                                      &details::releaseBlockToSource<SourceT>));
+    return intrusive::Ptr<Arena>(details::createArena(
+        details::ArenaGeometry {
+            .blockSize      = static_cast<std::size_t>(source.blockSize()),
+            .blockAlignment = static_cast<std::size_t>(source.blockAlignment()),
+        },
+        details::ArenaSource {
+            .context       = &source,
+            .allocateBlock = &details::allocateBlockFromSource<SourceT>,
+            .releaseBlock  = &details::releaseBlockToSource<SourceT>,
+        }));
 }
 
 [[nodiscard]] inline intrusive::Ptr<Arena> makeArena() noexcept
 {
-    return intrusive::Ptr<Arena>(details::createArena(defaultArenaBlockSize,
-                                                      defaultArenaBlockSize,
-                                                      nullptr,
-                                                      &details::allocateDefaultArenaBlock,
-                                                      &details::releaseDefaultArenaBlock));
+    return intrusive::Ptr<Arena>(details::createArena(
+        details::ArenaGeometry {.blockSize = defaultArenaBlockSize, .blockAlignment = defaultArenaBlockSize},
+        details::ArenaSource {
+            .context       = nullptr,
+            .allocateBlock = &details::allocateDefaultArenaBlock,
+            .releaseBlock  = &details::releaseDefaultArenaBlock,
+        }));
 }
 }  // namespace yautils::allocators
 

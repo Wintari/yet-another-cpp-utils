@@ -10,7 +10,7 @@
 #include <yautils/details/reflectFields.hpp>
 
 #ifndef YAUTILS_REFLECT_MAX_FIELDS
-    #error "yautils reflect requires YAUTILS_REFLECT_MAX_FIELDS; link the cpp_utils::reflect CMake target"
+    #error "yautils reflect requires YAUTILS_REFLECT_MAX_FIELDS; link the yautils::reflect CMake target"
 #endif
 
 namespace yautils
@@ -30,16 +30,16 @@ struct AnyValue
     }
 };
 
-template <typename BodyT, std::size_t... indices>
-consteval bool canInitializeWithFields(std::index_sequence<indices...>) noexcept
-{
-    return requires { BodyT {((void)indices, AnyValue {})...}; };
-}
+template <typename BodyT>
+concept AggregateBody = std::is_class_v<std::remove_cvref_t<BodyT>> and std::is_aggregate_v<std::remove_cvref_t<BodyT>>;
 
 template <typename BodyT, std::size_t count>
 consteval bool canInitializeWithFields() noexcept
 {
-    return canInitializeWithFields<BodyT>(std::make_index_sequence<count> {});
+    return []<std::size_t... indices>(std::index_sequence<indices...>)
+    {
+        return requires { BodyT {((void)indices, AnyValue {})...}; };
+    }(std::make_index_sequence<count> {});
 }
 
 // Searches [low, high): low is known initializable, high is a known-invalid exclusive sentinel.
@@ -162,15 +162,10 @@ struct FieldsTupleOf<std::tuple<FieldRefsT...>>
     using Type = std::tuple<std::remove_cvref_t<FieldRefsT>...>;
 };
 
-template <typename VisitorT, std::size_t... indices>
-constexpr void forEachFieldIndexImpl(VisitorT& visitor, std::index_sequence<indices...>) noexcept
-{
-    (static_cast<void>(visitor(std::integral_constant<std::size_t, indices> {})), ...);
-}
-
 }  // namespace details
 
 template <typename BodyT>
+requires details::AggregateBody<BodyT>
 [[nodiscard]] consteval std::size_t fieldsCount() noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
@@ -191,6 +186,7 @@ template <typename BodyT>
 }
 
 template <typename BodyT>
+requires details::AggregateBody<BodyT>
 [[nodiscard]] constexpr auto fields(BodyT&& body) noexcept
 {
     using Body           = std::remove_cvref_t<BodyT>;
@@ -199,9 +195,11 @@ template <typename BodyT>
 }
 
 template <typename BodyT>
+requires details::AggregateBody<BodyT>
 using FieldsTuple = details::FieldsTupleOf<decltype(fields(std::declval<BodyT&>()))>::Type;
 
 template <std::size_t index, typename BodyT>
+requires details::AggregateBody<BodyT> and (index < fieldsCount<std::remove_cvref_t<BodyT>>())
 [[nodiscard]] constexpr decltype(auto) getField(BodyT&& body) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
@@ -210,20 +208,26 @@ template <std::size_t index, typename BodyT>
 }
 
 template <std::size_t index, typename BodyT>
+requires details::AggregateBody<BodyT> and (index < fieldsCount<std::remove_cvref_t<BodyT>>())
 using FieldType = std::remove_cvref_t<decltype(getField<index>(std::declval<BodyT&>()))>;
 
 template <typename BodyT, typename VisitorT>
+requires details::AggregateBody<BodyT>
 constexpr decltype(auto) forEachField(BodyT&& body, VisitorT&& visitor) noexcept
 {
     return std::apply(std::forward<VisitorT>(visitor), fields(std::forward<BodyT>(body)));
 }
 
 template <typename BodyT, typename VisitorT>
+requires details::AggregateBody<BodyT>
 // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): the visitor is intentionally invoked as an lvalue
 constexpr void forEachFieldIndex(VisitorT&& visitor) noexcept
 {
     using Body = std::remove_cvref_t<BodyT>;
-    details::forEachFieldIndexImpl(visitor, std::make_index_sequence<fieldsCount<Body>()> {});
+    [&]<std::size_t... indices>(std::index_sequence<indices...>)
+    {
+        (static_cast<void>(visitor(std::integral_constant<std::size_t, indices> {})), ...);
+    }(std::make_index_sequence<fieldsCount<Body>()> {});
 }
 
 }  // namespace yautils

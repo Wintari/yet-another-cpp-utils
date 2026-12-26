@@ -24,12 +24,14 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
-      - name: Configure custom reflect field limit
-        run: cmake -S . -B build-reflect8 -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCPP_UTILS_REFLECT_MAX_FIELDS=8
-      - name: Build custom reflect field limit
-        run: cmake --build build-reflect8 --target cpp_utils_reflect_tests
-      - name: Test custom reflect field limit
-        run: ctest --test-dir build-reflect8 --output-on-failure --no-tests=error -R "^cpp_utils_reflect"
+      - name: Test reflect at arbitrary field limits
+        run: |
+          for limit in 1 8 65; do
+            cmake -S . -B "build-reflect-${limit}" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+              "-DCPP_UTILS_REFLECT_MAX_FIELDS=${limit}"
+            cmake --build "build-reflect-${limit}"
+            ctest --test-dir "build-reflect-${limit}" --output-on-failure --no-tests=error -R "^cpp_utils_reflect"
+          done
 
   sanitizers:
     runs-on: ubuntu-latest

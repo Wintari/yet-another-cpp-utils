@@ -72,6 +72,14 @@ struct Payload
     long second {};
 };
 
+struct NoDefaultValue
+{
+    int value;
+
+    constexpr explicit NoDefaultValue(int input) noexcept : value(input) {}
+    NoDefaultValue() = delete;
+};
+
 consteval auto makeLongChainEntries() noexcept
 {
     constexpr std::uint64_t                                 maxCandidate = 1'000'000;
@@ -190,6 +198,18 @@ static_assert(payloadMap.find(9) != nullptr and payloadMap.find(9)->first == 4);
 static_assert(payloadMap.find(2) == nullptr);
 
 static_assert(payloadMap.find(1) == yautils::staticHash::makeMap<payloadEntries>().find(1));
+
+inline constexpr std::array<std::pair<unsigned, NoDefaultValue>, 2> noDefaultEntries {
+    {
+     {1U, NoDefaultValue {10}},
+     {2U, NoDefaultValue {20}},
+     },
+};
+inline constexpr auto noDefaultMap = yautils::staticHash::makeMap<noDefaultEntries>();
+static_assert(noDefaultMap.find(1U) != nullptr and noDefaultMap.find(1U)->value == 10);
+static_assert(noDefaultMap.find(2U) != nullptr and noDefaultMap.find(2U)->value == 20);
+static_assert(noDefaultMap.find(3U) == nullptr);
+
 static_assert(yautils::staticHash::maxKeys == 1024);
 static_assert(yautils::staticHash::details::TableLayout<std::uint64_t, 512>::slotsCount == 512);
 static_assert(yautils::staticHash::details::TableLayout<std::uint64_t, 512>::hashShift == 55);
