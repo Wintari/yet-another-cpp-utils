@@ -483,10 +483,10 @@ void testWrapperLikeValuePreservation()
     }
     {
         const auto source = makeUnexpectedSuccess();
-        checkUnexpectedResult(std::move(source).mapError([](int) { return 7; }));
+        checkUnexpectedResult(static_cast<const UnexpectedValueExpected&&>(source).mapError([](int) { return 7; }));
         const auto another = makeUnexpectedSuccess();
-        checkUnexpectedResult(
-            std::move(another).orElse([](int) { return UnexpectedValueExpected(std::in_place, 11); }));
+        checkUnexpectedResult(static_cast<const UnexpectedValueExpected&&>(another).orElse(
+            [](int) { return UnexpectedValueExpected(std::in_place, 11); }));
     }
 
     {
