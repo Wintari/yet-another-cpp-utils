@@ -48,11 +48,6 @@ void* allocateAlignedStorage(std::size_t size, std::size_t alignment) noexcept
 {
     auto& state = allocationProbe::state();
     ++state.alignedAllocationAttempts;
-    if (state.failNextAlignedAllocation)
-    {
-        state.failNextAlignedAllocation = false;
-        return nullptr;
-    }
     if (state.alignedAllocationFailuresRemaining != 0)
     {
         --state.alignedAllocationFailuresRemaining;
@@ -237,7 +232,7 @@ void testFailedChunkAllocationAndRetry()
     allocationProbe::reset();
     {
         BlockAllocator<16, 8, 2> allocator;
-        allocationProbe::state().failNextAlignedAllocation = true;
+        allocationProbe::state().alignedAllocationFailuresRemaining = 1;
         check(allocator.allocateBlock() == nullptr, "failed chunk allocation reports nullptr");
         check(allocationProbe::state().alignedAllocationAttempts == 1, "one allocation is attempted");
         check(allocationProbe::state().alignedAllocationCount == 0, "the failed allocation is not recorded as a block");
@@ -250,7 +245,7 @@ void testFailedChunkAllocationAndRetry()
 
         std::memset(first, 0x5A, 16);
         std::memset(second, 0xA5, 16);
-        allocationProbe::state().failNextAlignedAllocation = true;
+        allocationProbe::state().alignedAllocationFailuresRemaining = 1;
         check(allocator.allocateBlock() == nullptr, "failed growth reports nullptr");
         check(allocationProbe::state().alignedAllocationCount == 1, "failed growth does not create a chunk");
         check(static_cast<std::byte*>(first)[0] == std::byte {0x5A}, "checked-out block stays intact");

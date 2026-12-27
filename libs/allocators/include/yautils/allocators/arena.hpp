@@ -193,8 +193,9 @@ private:
     }
 
     [[nodiscard]] std::byte* growAndAllocate(std::size_t size, std::size_t alignment) noexcept;
+    [[nodiscard]] std::byte* allocateRegularBlock(std::size_t size, std::size_t alignment) noexcept;
     [[nodiscard]] std::byte* allocateDedicated(std::size_t size, std::size_t alignment) noexcept;
-    [[nodiscard]] std::byte* allocateHeapFallback(std::size_t size, std::size_t alignment) noexcept;
+    void                     addBlock(std::byte* base, std::size_t heapAlignment) noexcept;
 
     std::byte*                                 cursor = nullptr;
     std::byte*                                 end    = nullptr;
@@ -284,58 +285,45 @@ inline std::byte* Arena::growAndAllocate(std::size_t size, std::size_t alignment
     const std::size_t     afterHeader = geometry.blockSize - headerBytes;
     const std::size_t worstPadding = details::worstFirstBlockPadding(headerBytes, geometry.blockAlignment, alignment);
 
-    if (worstPadding > afterHeader)
+    if (worstPadding > afterHeader or size > afterHeader - worstPadding)
     {
         return allocateDedicated(size, alignment);
     }
-    if (size > afterHeader - worstPadding)
+    return allocateRegularBlock(size, alignment);
+}
+
+inline std::byte* Arena::allocateRegularBlock(std::size_t size, std::size_t alignment) noexcept
+{
+    std::size_t heapAlignment = 0;
+    auto*       base          = static_cast<std::byte*>(source.allocateBlock(source.context));
+    if (base == nullptr)
     {
-        return allocateDedicated(size, alignment);
+        heapAlignment = std::max(geometry.blockAlignment, alignof(std::max_align_t));
+        base =
+            static_cast<std::byte*>(::operator new(geometry.blockSize, std::align_val_t {heapAlignment}, std::nothrow));
+        if (base == nullptr)
+        {
+            return nullptr;
+        }
     }
 
-    void* block = source.allocateBlock(source.context);
-    if (block == nullptr)
-    {
-        return allocateHeapFallback(size, alignment);
-    }
-
-    auto* base   = static_cast<std::byte*>(block);
     auto* result = details::alignedBlockPayload(base, geometry, alignment, size);
     if (result == nullptr)
     {
         std::terminate();
     }
 
-    auto* blockHeader = ::new(base) details::ArenaBlockHeader();
-    blocks.pushFront(blockHeader);
+    addBlock(base, heapAlignment);
     cursor = result + size;
     end    = base + geometry.blockSize;
     return result;
 }
 
-inline std::byte* Arena::allocateHeapFallback(std::size_t size, std::size_t alignment) noexcept
+inline void Arena::addBlock(std::byte* base, std::size_t heapAlignment) noexcept
 {
-    const std::size_t heapAlignment = std::max(geometry.blockAlignment, alignof(std::max_align_t));
-    auto*             base =
-        static_cast<std::byte*>(::operator new(geometry.blockSize, std::align_val_t {heapAlignment}, std::nothrow));
-    if (base == nullptr)
-    {
-        return allocateDedicated(size, alignment);
-    }
-
-    auto* result = details::alignedBlockPayload(base, geometry, alignment, size);
-    if (result == nullptr)
-    {
-        ::operator delete(base, std::align_val_t {heapAlignment});
-        return allocateDedicated(size, alignment);
-    }
-
     auto* blockHeader          = ::new(static_cast<void*>(base)) details::ArenaBlockHeader();
     blockHeader->heapAlignment = heapAlignment;
     blocks.pushFront(blockHeader);
-    cursor = result + size;
-    end    = base + geometry.blockSize;
-    return result;
 }
 
 inline std::byte* Arena::allocateDedicated(std::size_t size, std::size_t alignment) noexcept
@@ -361,9 +349,7 @@ inline std::byte* Arena::allocateDedicated(std::size_t size, std::size_t alignme
         return nullptr;
     }
 
-    auto* blockHeader          = ::new(static_cast<void*>(base)) details::ArenaBlockHeader();
-    blockHeader->heapAlignment = usedAlignment;
-    blocks.pushFront(blockHeader);
+    addBlock(base, usedAlignment);
     return base + overhead;
 }
 

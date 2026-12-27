@@ -28,7 +28,9 @@ if (arena)
 - `create<ValueT>(args...)`, `createArray<ValueT>(count)`, `reset()`;
 - `BlockSource` — concept для источника блоков (`blockSize`, `blockAlignment`, `allocateBlock`, `releaseBlock`); источник предпочтительный, но не жёсткий лимит памяти: его `allocateBlock()` может вернуть `nullptr` — тогда `Arena` использует heap-fallback;
 - `defaultArenaBlockSize == 4096`; служебный заголовок блока входит в `blockSize()` и расходуется до полезной области; арена заметает объект в первом блоке; пока запросы помещаются в обычный блок и источник их даёт, вспомогательных аллокаций нет;
-- если запрос не помещается в свежий обычный блок с учётом alignment или `allocateBlock()` вернул `nullptr`, арена выделяет блок через aligned `operator new`: обычный блок `geometry.blockSize` (становится текущим) либо dedicated-блок точного размера (bump-позиция не меняется). Heap-блоки освобождаются aligned `operator delete` в `reset()`/финальном deleter, source-блоки по-прежнему возвращаются источнику;
+- запрос, который не помещается в свежий обычный блок с учётом alignment, обслуживается dedicated-блоком точного размера через aligned `operator new`; bump-позиция не меняется;
+- если для помещающегося запроса `allocateBlock()` вернул `nullptr`, арена один раз выделяет обычный блок `geometry.blockSize` через aligned `operator new` и делает его текущим; при отказе этого выделения возвращается `nullptr` без попытки dedicated-блока;
+- heap-блоки освобождаются aligned `operator delete` в `reset()`/финальном deleter, source-блоки по-прежнему возвращаются источнику;
 - `reset()` освобождает все блоки, кроме первого, и восстанавливает bump-позицию; старые указатели становятся недействительны.
 
 ## Ограничения
