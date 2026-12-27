@@ -53,6 +53,11 @@ void* allocateAlignedStorage(std::size_t size, std::size_t alignment) noexcept
         state.failNextAlignedAllocation = false;
         return nullptr;
     }
+    if (state.alignedAllocationFailuresRemaining != 0)
+    {
+        --state.alignedAllocationFailuresRemaining;
+        return nullptr;
+    }
     if (alignment == 0 or not std::has_single_bit(alignment) or
         alignment > std::numeric_limits<std::size_t>::max() - sizeof(void*))
     {

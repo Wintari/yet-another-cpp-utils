@@ -438,93 +438,118 @@ void testArenaGrowthAndAbandonedTail()
     check(returnsEveryBlockOnce(source), "all grown blocks return to the source exactly once");
 }
 
-void testArenaImpossibleRequest()
+void testArenaOversizedRequestUsesDedicatedBlock()
 {
     allocationProbe::reset();
     RecordingSource source(512, 64);
     {
         Ptr<Arena> arena = makeArena(source);
-        check(static_cast<bool>(arena), "impossible-request test arena is created");
+        check(static_cast<bool>(arena), "oversized-request test arena is created");
         if (not arena)
         {
             return;
         }
 
         auto* first = arena->allocate(1, 1);
-        check(first != nullptr, "impossible-request setup allocation succeeds");
+        check(first != nullptr, "oversized-request setup allocation succeeds");
         if (first == nullptr)
         {
             return;
         }
-        auto* impossible = arena->allocate(511, 1);
-        check(impossible == nullptr, "a request larger than a fresh block is impossible");
-        check(source.allocateCalls == 1, "impossible request does not call allocateBlock");
-        check(source.releaseCalls == 0, "impossible request does not release a block");
+
+        constexpr std::size_t headerBytes   = sizeof(yautils::allocators::details::ArenaBlockHeader);
+        const std::size_t     oversizedSize = 512 - headerBytes + 1;
+        auto*                 oversized     = arena->allocate(oversizedSize, 16);
+        check(oversized != nullptr, "a request larger than a fresh regular block uses a dedicated block");
+        if (oversized != nullptr)
+        {
+            check(isAligned(oversized, 16), "dedicated block storage honours the requested alignment");
+            check(not pointerInBlock(oversized, arrayAt(source.acquired, 0), 512),
+                  "dedicated block storage is not inside the source block");
+            oversized[0]                 = std::byte {0x11};
+            oversized[oversizedSize - 1] = std::byte {0x22};
+            check(oversized[0] == std::byte {0x11} and oversized[oversizedSize - 1] == std::byte {0x22},
+                  "dedicated block covers the requested size");
+        }
+        check(source.allocateCalls == 1, "oversized request does not call allocateBlock");
+        check(source.releaseCalls == 0, "oversized request does not release a source block");
+        check(allocationProbe::state().alignedAllocationCount == 1,
+              "oversized request allocates one dedicated heap block");
+        if (allocationProbe::state().alignedHistoryCount >= 1)
+        {
+            const auto& record = arrayAt(allocationProbe::state().alignedHistory, 0);
+            check(pointerInBlock(oversized, record.pointer, record.size) and record.size >= oversizedSize + headerBytes,
+                  "dedicated block allocation has the expected containing block and size");
+        }
 
         auto* unchanged = arena->allocate(1, 1);
-        check(unchanged == first + 1, "impossible request leaves the bump position unchanged");
+        check(unchanged == first + 1, "dedicated block leaves the bump position unchanged");
     }
 
-    check(returnsEveryBlockOnce(source), "impossible-request arena still returns its block once");
+    check(returnsEveryBlockOnce(source), "oversized-request arena still returns its source block once");
+    check(allocationProbe::state().alignedDeallocationCount == 1,
+          "oversized-request dedicated block is deallocated once");
 }
 
-void testArenaRejectsUnusableFreshBlock()
+void testArenaOversizedAlignedRequestUsesDedicatedBlock()
 {
     allocationProbe::reset();
     RecordingSource source(1024, 512);
     {
         Ptr<Arena> arena = makeArena(source);
-        check(static_cast<bool>(arena), "unusable-candidate test arena is created");
+        check(static_cast<bool>(arena), "aligned oversized-request test arena is created");
         if (not arena)
         {
             return;
         }
 
         auto* first = arena->allocate(8, 1);
-        check(first != nullptr, "unusable-candidate setup allocation succeeds");
+        check(first != nullptr, "aligned oversized-request setup allocation succeeds");
         if (first == nullptr)
         {
             return;
         }
 
-        auto* rejected = arena->allocate(1024 - 32, 512);
-        check(rejected == nullptr, "fresh block that cannot hold the aligned request returns nullptr");
-        check(source.allocateCalls == 2, "one fresh block is requested for the failed allocation");
-        check(source.acquiredCount == 2, "only the initial block was successfully acquired before failure");
-        check(source.releaseCalls == 1, "the unusable fresh block is released immediately");
-        if (source.releasedCount == 1)
+        auto* oversized = arena->allocate(1024 - 32, 512);
+        check(oversized != nullptr,
+              "a request whose alignment exceeds a fresh block's capacity uses a dedicated block");
+        if (oversized != nullptr)
         {
-            check(arrayAt(source.released, 0) == arrayAt(source.acquired, 1),
-                  "the released candidate is the fresh block");
+            check(isAligned(oversized, 512), "dedicated block storage is aligned to the oversized alignment");
         }
+        check(source.allocateCalls == 1, "a request that cannot fit a fresh regular block does not call the source");
+        check(source.acquiredCount == 1 and source.releaseCalls == 0,
+              "no source block is acquired for the oversized aligned request");
+        check(allocationProbe::state().alignedAllocationCount == 1, "one dedicated aligned heap block is allocated");
 
         auto* after = arena->allocate(8, 1);
-        check(after != nullptr, "arena remains usable after rejecting a fresh block");
+        check(after != nullptr, "arena remains usable after a dedicated oversized request");
         if (after != nullptr)
         {
-            check(after == first + 8, "rejected candidate leaves the old cursor unchanged");
-            check(pointerInBlock(after, arrayAt(source.acquired, 0), 1024),
-                  "old block remains current after rejection");
+            check(after == first + 8, "dedicated oversized request leaves the old cursor unchanged");
+            check(pointerInBlock(after, arrayAt(source.acquired, 0), 1024), "old block remains current");
         }
     }
 
-    check(returnsEveryBlockOnce(source), "rejected candidate is not linked and is returned only once");
+    check(returnsEveryBlockOnce(source), "oversized aligned request leaves source ownership intact");
+    check(allocationProbe::state().alignedDeallocationCount == 1,
+          "oversized aligned dedicated block is deallocated once");
 }
 
-void testArenaFailedGrowthAndRetry()
+void testArenaSourceFailureFallsBackToHeapBlock()
 {
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
         Ptr<Arena> arena = makeArena(source);
-        check(static_cast<bool>(arena), "failed-growth test arena is created");
+        check(static_cast<bool>(arena), "source-exhaustion fallback test arena is created");
         if (not arena)
         {
             return;
         }
 
         auto* first = arena->allocate(1, 1);
-        check(first != nullptr, "failed-growth setup allocation succeeds");
+        check(first != nullptr, "source-exhaustion setup allocation succeeds");
         if (first == nullptr)
         {
             return;
@@ -534,28 +559,39 @@ void testArenaFailedGrowthAndRetry()
         const std::size_t requestSize = 1024 - offset0;
         source.failNextAllocation     = true;
 
-        auto* failed = arena->allocate(requestSize, 1);
-        check(failed == nullptr, "failed growth returns nullptr");
-        check(source.allocateCalls == 2, "failed growth calls allocateBlock exactly once");
-        check(source.acquiredCount == 1 and source.releaseCalls == 0, "no block is added or released by failure");
-        check(first[0] == std::byte {0x5A}, "checked-out data stays intact after failed growth");
+        auto* fallback = arena->allocate(requestSize, 1);
+        check(fallback != nullptr, "source exhaustion falls back to a heap-backed regular block");
+        check(source.allocateCalls == 2, "the exhausted source is asked exactly once");
+        check(source.acquiredCount == 1 and source.releaseCalls == 0, "the failed source call adds no block");
+        check(allocationProbe::state().alignedAllocationCount == 1,
+              "source exhaustion allocates one heap fallback block");
+        if (allocationProbe::state().alignedHistoryCount >= 1)
+        {
+            const auto& record = arrayAt(allocationProbe::state().alignedHistory, 0);
+            check(record.size == 1024 and record.alignment == 64,
+                  "the fallback block reuses the source block geometry");
+            check(pointerInBlock(fallback, record.pointer, 1024),
+                  "the fallback allocation lies in the heap fallback block");
+        }
+        check(first[0] == std::byte {0x5A}, "checked-out data stays intact after source exhaustion");
 
         auto* small = arena->allocate(1, 1);
-        check(small == first + 1, "failed growth leaves the bump position unchanged");
-        check(source.allocateCalls == 2, "subsequent fitting allocation does not retry growth");
+        check(small == fallback + requestSize, "subsequent allocation continues in the fallback block");
+        check(source.allocateCalls == 2, "subsequent allocation does not retry the exhausted source");
 
         auto* recovered = arena->allocate(requestSize, 1);
         check(recovered != nullptr, "allocation succeeds after the source recovers");
         check(source.allocateCalls == 3 and source.acquiredCount == 2,
-              "recovery requests one block from the same source");
+              "recovered growth requests one block from the original source");
         if (recovered != nullptr and source.acquiredCount == 2)
         {
             check(pointerInBlock(recovered, arrayAt(source.acquired, 1), 1024),
-                  "recovered allocation uses the new block");
+                  "recovered allocation uses the new source block");
         }
     }
 
-    check(returnsEveryBlockOnce(source), "failed growth returns all successful blocks exactly once");
+    check(returnsEveryBlockOnce(source), "source blocks after the heap fallback are returned exactly once");
+    check(allocationProbe::state().alignedDeallocationCount == 1, "the heap fallback block is deallocated once");
 }
 
 void testArenaOwnershipAndExactReturn()
@@ -877,30 +913,48 @@ void testArenaCreateObject()
         }
 
         source.failNextAllocation = true;
-        auto* failed              = arena->create<CreatedObject>(11, 13);
-        check(failed == nullptr, "create returns nullptr when storage is unavailable");
-        check(CreatedObject::constructed == 1, "failed create does not invoke a constructor");
-        check(source.acquiredCount == 1 and source.releaseCalls == 0, "failed create leaves arena intact");
-        check(not source.failNextAllocation, "failed create consumes the source allocation attempt");
+        auto* fallback            = arena->create<CreatedObject>(11, 13);
+        check(fallback != nullptr, "create falls back to a heap block after source exhaustion");
+        check(CreatedObject::constructed == 2, "fallback create constructs exactly once");
+        if (fallback != nullptr)
+        {
+            check(fallback->firstValue == 11 and fallback->secondValue == 13, "fallback create forwards arguments");
+        }
+        check(source.acquiredCount == 1 and source.releaseCalls == 0,
+              "source exhaustion leaves the source blocks intact");
+        check(not source.failNextAllocation, "fallback create consumes the source allocation attempt");
+        check(allocationProbe::state().alignedAllocationCount == 1, "fallback create allocates one heap block");
 
         auto* recovered = arena->create<CreatedObject>(21, 34);
-        check(recovered != nullptr, "create can retry after allocation failure");
+        check(recovered != nullptr, "create continues after a successful heap fallback");
         if (recovered != nullptr)
         {
             check(recovered->firstValue == 21 and recovered->secondValue == 34, "retry constructs the object");
         }
-        check(CreatedObject::constructed == 2, "the successful retry adds one constructor call");
-        check(source.acquiredCount == 2, "the retry grows the arena by one block");
+        check(CreatedObject::constructed == 3, "the successful retry adds one constructor call");
+        check(source.acquiredCount == 1, "the fallback block serves the retry without a new source block");
+        if (allocationProbe::state().alignedHistoryCount >= 1 and fallback != nullptr and recovered != nullptr)
+        {
+            check(pointerInBlock(fallback, arrayAt(allocationProbe::state().alignedHistory, 0).pointer, 1024) and
+                      pointerInBlock(recovered, arrayAt(allocationProbe::state().alignedHistory, 0).pointer, 1024),
+                  "both created objects live in the heap fallback block");
+        }
 
         object->~CreatedObject();
+        if (fallback != nullptr)
+        {
+            fallback->~CreatedObject();
+        }
         if (recovered != nullptr)
         {
             recovered->~CreatedObject();
         }
-        check(CreatedObject::destroyed == 2, "caller explicitly destroys created objects");
+        check(CreatedObject::destroyed == 3, "caller explicitly destroys created objects");
     }
 
     check(returnsEveryBlockOnce(source), "final release returns all blocks after created objects");
+    check(allocationProbe::state().alignedDeallocationCount == 1,
+          "heap fallback block is deallocated after created objects");
 }
 
 void testArenaCreateArray()
@@ -962,23 +1016,38 @@ void testArenaCreateArray()
         }
 
         source.failNextAllocation = true;
-        auto* failed              = arena->createArray<CreatedObject>(2);
-        check(failed == nullptr, "createArray returns nullptr when storage is unavailable");
-        check(CreatedObject::constructed == 3, "failed createArray constructs no elements");
-        check(source.acquiredCount == 1 and source.releaseCalls == 0, "failed createArray leaves arena intact");
+        auto* fallback            = arena->createArray<CreatedObject>(2);
+        check(fallback != nullptr, "createArray falls back to a heap block after source exhaustion");
+        check(CreatedObject::constructed == 5, "fallback createArray constructs its two elements");
+        check(source.acquiredCount == 1 and source.releaseCalls == 0,
+              "source exhaustion leaves the source blocks intact");
+        check(allocationProbe::state().alignedAllocationCount == 1, "fallback createArray allocates one heap block");
+        if (allocationProbe::state().alignedHistoryCount >= 1 and fallback != nullptr)
+        {
+            check(pointerInBlock(fallback, arrayAt(allocationProbe::state().alignedHistory, 0).pointer, 1024),
+                  "fallback array lies in the heap fallback block");
+        }
 
         auto* recovered = arena->createArray<CreatedObject>(2);
-        check(recovered != nullptr, "createArray can retry after allocation failure");
-        if (recovered != nullptr)
+        check(recovered != nullptr, "createArray continues after the heap fallback");
+        if (recovered != nullptr and allocationProbe::state().alignedHistoryCount >= 1)
         {
-            check(pointerInBlock(recovered, arrayAt(source.acquired, 1), 1024),
-                  "recovered array lies in the new block");
+            check(pointerInBlock(recovered, arrayAt(allocationProbe::state().alignedHistory, 0).pointer, 1024),
+                  "recovered array stays in the heap fallback block");
         }
-        check(CreatedObject::constructed == 5, "recovered array adds exactly two constructions");
+        check(CreatedObject::constructed == 7, "recovered array adds exactly two constructions");
+        check(source.acquiredCount == 1, "the fallback block serves the retry without a new source block");
 
         for (std::size_t index = 0; index < 3; ++index)
         {
             values[index].~CreatedObject();
+        }
+        if (fallback != nullptr)
+        {
+            for (std::size_t index = 0; index < 2; ++index)
+            {
+                fallback[index].~CreatedObject();
+            }
         }
         if (recovered != nullptr)
         {
@@ -987,10 +1056,12 @@ void testArenaCreateArray()
                 recovered[index].~CreatedObject();
             }
         }
-        check(CreatedObject::destroyed == 5, "caller explicitly destroys created array elements");
+        check(CreatedObject::destroyed == 7, "caller explicitly destroys created array elements");
     }
 
     check(returnsEveryBlockOnce(source), "final release returns all blocks after created arrays");
+    check(allocationProbe::state().alignedDeallocationCount == 1,
+          "heap fallback block is deallocated after created arrays");
 }
 
 void testArenaCreateArrayValueInitializes()
@@ -1041,6 +1112,167 @@ void testBlockAllocatorAsBlockSource()
     check(allocationProbe::state().alignedDeallocationCount == 1, "BlockAllocator destroys its chunk afterwards");
 }
 
+void testArenaFallbackFailureLeavesArenaUsable()
+{
+    allocationProbe::reset();
+    RecordingSource source(1024, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "fallback-failure test arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* first = arena->allocate(1, 1);
+        check(first != nullptr, "fallback-failure setup allocation succeeds");
+        if (first == nullptr)
+        {
+            return;
+        }
+        *first                        = std::byte {0x5A};
+        const std::size_t offset0     = offsetInBlock(arrayAt(source.acquired, 0), first);
+        const std::size_t requestSize = 1024 - offset0;
+        check(requestSize <= 1024 - sizeof(yautils::allocators::details::ArenaBlockHeader),
+              "fallback-failure setup request fits a fresh regular block");
+
+        source.failNextAllocation                                   = true;
+        allocationProbe::state().alignedAllocationFailuresRemaining = 2;
+
+        auto* failed = arena->allocate(requestSize, 1);
+        check(failed == nullptr, "allocation fails when the source and both heap fallback attempts fail");
+        check(source.allocateCalls == 2, "the source is asked exactly once before the heap fallback");
+        check(source.acquiredCount == 1 and source.releaseCalls == 0, "failed growth adds no source block");
+        check(allocationProbe::state().alignedAllocationAttempts == 2,
+              "the regular-block fallback and the dedicated fallback are both attempted");
+        check(allocationProbe::state().alignedAllocationCount == 0, "a failed heap fallback records no heap block");
+        check(first[0] == std::byte {0x5A}, "existing allocation stays intact after a failed fallback");
+
+        auto* small = arena->allocate(1, 1);
+        check(small == first + 1, "failed fallback leaves the bump position unchanged");
+
+        auto* recovered = arena->allocate(requestSize, 1);
+        check(recovered != nullptr, "allocation succeeds after the source recovers");
+        check(source.acquiredCount == 2, "recovered allocation adds one source block");
+    }
+
+    check(returnsEveryBlockOnce(source), "failed fallback leaves source ownership intact");
+}
+
+void testArenaDedicatedBlockRelease()
+{
+    allocationProbe::reset();
+    RecordingSource source(1024, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "dedicated-release test arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* first = arena->allocate(1, 1);
+        check(first != nullptr, "dedicated-release setup allocation succeeds");
+        if (first == nullptr)
+        {
+            return;
+        }
+
+        constexpr std::size_t headerBytes = sizeof(yautils::allocators::details::ArenaBlockHeader);
+        auto*                 dedicated   = arena->allocate(1024 - headerBytes + 1, 1);
+        check(dedicated != nullptr, "dedicated allocation for the release test succeeds");
+        check(allocationProbe::state().alignedAllocationCount == 1, "dedicated release setup uses one heap block");
+
+        arena->reset();
+        check(allocationProbe::state().alignedDeallocationCount == 1,
+              "reset deallocates the dedicated block exactly once");
+        check(source.releaseCalls == 0, "reset does not pass the dedicated block to the source");
+
+        auto* rewound = arena->allocate(1, 1);
+        check(rewound == first, "reset restores the home bump after a dedicated block");
+        auto* dedicatedAgain = arena->allocate(1024 - headerBytes + 1, 1);
+        check(dedicatedAgain != nullptr and allocationProbe::state().alignedAllocationCount == 2,
+              "a dedicated allocation works again after reset");
+    }
+
+    check(returnsEveryBlockOnce(source), "dedicated-release test returns its source block once");
+    check(allocationProbe::state().alignedDeallocationCount == 2,
+          "the last owner deallocates the second dedicated block");
+}
+
+void testArenaDedicatedAlignmentBeyondBlockAlignment()
+{
+    allocationProbe::reset();
+    RecordingSource source(1024, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "over-aligned dedicated test arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* first = arena->allocate(1, 1);
+        check(first != nullptr, "over-aligned dedicated setup allocation succeeds");
+        if (first == nullptr)
+        {
+            return;
+        }
+
+        auto* overAligned = arena->allocate(1, 4096);
+        check(overAligned != nullptr, "alignment beyond blockAlignment is served by a dedicated block");
+        if (overAligned != nullptr)
+        {
+            check(isAligned(overAligned, 4096), "over-aligned dedicated storage satisfies the requested alignment");
+        }
+        check(source.allocateCalls == 1, "over-aligned dedicated request does not call the source");
+        if (allocationProbe::state().alignedHistoryCount >= 1)
+        {
+            check(arrayAt(allocationProbe::state().alignedHistory, 0).alignment == 4096,
+                  "over-aligned dedicated allocation requests 4096-byte alignment");
+        }
+
+        auto* after = arena->allocate(1, 1);
+        check(after == first + 1, "over-aligned dedicated block leaves the bump position unchanged");
+    }
+
+    check(returnsEveryBlockOnce(source), "over-aligned dedicated test returns its source block once");
+    check(allocationProbe::state().alignedDeallocationCount == 1, "over-aligned dedicated block is deallocated once");
+}
+
+void testArenaOverflowingRequestLeavesStateUnchanged()
+{
+    allocationProbe::reset();
+    RecordingSource source(512, 64);
+    {
+        Ptr<Arena> arena = makeArena(source);
+        check(static_cast<bool>(arena), "overflow-request test arena is created");
+        if (not arena)
+        {
+            return;
+        }
+
+        auto* first = arena->allocate(1, 1);
+        check(first != nullptr, "overflow-request setup allocation succeeds");
+        if (first == nullptr)
+        {
+            return;
+        }
+
+        const std::size_t attemptsBefore = allocationProbe::state().alignedAllocationAttempts;
+        auto*             overflowed     = arena->allocate(std::numeric_limits<std::size_t>::max(), 1);
+        check(overflowed == nullptr, "an unrepresentable allocation size returns nullptr");
+        check(allocationProbe::state().alignedAllocationAttempts == attemptsBefore,
+              "an unrepresentable allocation size does not attempt heap allocation");
+        check(source.allocateCalls == 1, "an unrepresentable allocation size does not call the source");
+
+        auto* after = arena->allocate(1, 1);
+        check(after == first + 1, "an unrepresentable allocation size leaves the bump position unchanged");
+    }
+
+    check(returnsEveryBlockOnce(source), "overflow-request arena returns its source block once");
+}
+
 }  // namespace
 
 void runArenaTests()
@@ -1049,9 +1281,13 @@ void runArenaTests()
     testArenaCreationFailures();
     testArenaAllocationSemantics();
     testArenaGrowthAndAbandonedTail();
-    testArenaImpossibleRequest();
-    testArenaRejectsUnusableFreshBlock();
-    testArenaFailedGrowthAndRetry();
+    testArenaOversizedRequestUsesDedicatedBlock();
+    testArenaOversizedAlignedRequestUsesDedicatedBlock();
+    testArenaSourceFailureFallsBackToHeapBlock();
+    testArenaFallbackFailureLeavesArenaUsable();
+    testArenaDedicatedBlockRelease();
+    testArenaDedicatedAlignmentBeyondBlockAlignment();
+    testArenaOverflowingRequestLeavesStateUnchanged();
     testArenaOwnershipAndExactReturn();
     testArenaDefaultSource();
     testArenaDefaultSourceFailure();

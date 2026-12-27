@@ -24,7 +24,8 @@ struct State
     std::size_t                                                  alignedDeallocationCount  = 0;
     std::size_t                                                  alignedHistoryCount       = 0;
     std::array<AlignedAllocation, maxRecordedAlignedAllocations> alignedHistory {};
-    bool                                                         failNextAlignedAllocation = false;
+    bool                                                         failNextAlignedAllocation          = false;
+    std::size_t                                                  alignedAllocationFailuresRemaining = 0;
 };
 
 inline State& state() noexcept

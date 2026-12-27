@@ -26,9 +26,10 @@ if (arena)
 - `Arena` — нетемплейный класс, создаётся только через `makeArena(source)` или `makeArena()`;
 - `allocate(size, alignment)` возвращает выровненный сырой участок или `nullptr`; нулевой размер не расходует память;
 - `create<ValueT>(args...)`, `createArray<ValueT>(count)`, `reset()`;
-- `BlockSource` — concept для источника блоков (`blockSize`, `blockAlignment`, `allocateBlock`, `releaseBlock`);
-- `defaultArenaBlockSize == 4096`; арена заметает объект в первом блоке и не использует вспомогательных аллокаций;
-- `reset()` возвращает все блоки, кроме первого, и восстанавливает bump-позицию; старые указатели становятся недействительны.
+- `BlockSource` — concept для источника блоков (`blockSize`, `blockAlignment`, `allocateBlock`, `releaseBlock`); источник предпочтительный, но не жёсткий лимит памяти: его `allocateBlock()` может вернуть `nullptr` — тогда `Arena` использует heap-fallback;
+- `defaultArenaBlockSize == 4096`; служебный заголовок блока входит в `blockSize()` и расходуется до полезной области; арена заметает объект в первом блоке; пока запросы помещаются в обычный блок и источник их даёт, вспомогательных аллокаций нет;
+- если запрос не помещается в свежий обычный блок с учётом alignment или `allocateBlock()` вернул `nullptr`, арена выделяет блок через aligned `operator new`: обычный блок `geometry.blockSize` (становится текущим) либо dedicated-блок точного размера (bump-позиция не меняется). Heap-блоки освобождаются aligned `operator delete` в `reset()`/финальном deleter, source-блоки по-прежнему возвращаются источнику;
+- `reset()` освобождает все блоки, кроме первого, и восстанавливает bump-позицию; старые указатели становятся недействительны.
 
 ## Ограничения
 
