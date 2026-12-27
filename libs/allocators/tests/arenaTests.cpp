@@ -710,7 +710,7 @@ void testArenaDefaultSource()
 void testArenaDefaultSourceFailure()
 {
     allocationProbe::reset();
-    allocationProbe::state().failNextAlignedAllocation = true;
+    allocationProbe::state().alignedAllocationFailuresRemaining = 1;
     {
         Ptr<Arena> arena = makeArena();
         check(not arena, "failed default first-block allocation returns an empty pointer");
@@ -718,7 +718,7 @@ void testArenaDefaultSourceFailure()
         check(allocationProbe::state().alignedAllocationCount == 0, "failed default allocation records no block");
     }
     check(allocationProbe::state().alignedDeallocationCount == 0, "failed default creation deletes nothing");
-    check(not allocationProbe::state().failNextAlignedAllocation,
+    check(allocationProbe::state().alignedAllocationFailuresRemaining == 0,
           "the injected default allocation failure is consumed");
 
     {
@@ -1137,14 +1137,14 @@ void testArenaFallbackFailureLeavesArenaUsable()
               "fallback-failure setup request fits a fresh regular block");
 
         source.failNextAllocation                                   = true;
-        allocationProbe::state().alignedAllocationFailuresRemaining = 2;
+        allocationProbe::state().alignedAllocationFailuresRemaining = 1;
 
         auto* failed = arena->allocate(requestSize, 1);
-        check(failed == nullptr, "allocation fails when the source and both heap fallback attempts fail");
+        check(failed == nullptr, "allocation fails when the source and the regular heap fallback fail");
         check(source.allocateCalls == 2, "the source is asked exactly once before the heap fallback");
         check(source.acquiredCount == 1 and source.releaseCalls == 0, "failed growth adds no source block");
-        check(allocationProbe::state().alignedAllocationAttempts == 2,
-              "the regular-block fallback and the dedicated fallback are both attempted");
+        check(allocationProbe::state().alignedAllocationAttempts == 1,
+              "only the regular-size heap fallback is attempted after source exhaustion");
         check(allocationProbe::state().alignedAllocationCount == 0, "a failed heap fallback records no heap block");
         check(first[0] == std::byte {0x5A}, "existing allocation stays intact after a failed fallback");
 
