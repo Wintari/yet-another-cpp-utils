@@ -7,7 +7,7 @@
 #include <yautils/allocators/blockAllocator.hpp>
 
 yautils::allocators::BlockAllocator<256, 16, 2> source;
-auto arena = yautils::allocators::makeArena(source);
+auto arena = yautils::allocators::Arena::create(source);
 if (arena)
 {
     void* bytes = arena->allocate(16, 16);
@@ -23,7 +23,7 @@ if (arena)
 
 ## Arena
 
-- `Arena` — нетемплейный класс, создаётся только через `makeArena(source)` или `makeArena()`;
+- `Arena` — нетемплейный класс, создаётся только через `Arena::create(source)` или `Arena::create()`;
 - `allocate(size, alignment)` возвращает выровненный сырой участок или `nullptr`; нулевой размер не расходует память;
 - `create<ValueT>(args...)`, `createArray<ValueT>(count)`, `reset()`;
 - `BlockSource` — concept для источника блоков (`blockSize`, `blockAlignment`, `allocateBlock`, `releaseBlock`); источник предпочтительный, но не жёсткий лимит памяти: его `allocateBlock()` может вернуть `nullptr` — тогда `Arena` использует heap-fallback;

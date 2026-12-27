@@ -176,6 +176,11 @@ public:
         return ::new(static_cast<void*>(storage)) ValueT[count]();
     }
 
+    template <BlockSource SourceT>
+    [[nodiscard]] static intrusive::Ptr<Arena> create(SourceT& source) noexcept;
+
+    [[nodiscard]] static intrusive::Ptr<Arena> create() noexcept;
+
 private:
     using Geometry = details::ArenaGeometry;
     using Source   = details::ArenaSource;
@@ -365,7 +370,7 @@ inline void details::ArenaDeleter::operator()(Arena* arena) const noexcept
 }
 
 template <BlockSource SourceT>
-[[nodiscard]] intrusive::Ptr<Arena> makeArena(SourceT& source) noexcept
+intrusive::Ptr<Arena> Arena::create(SourceT& source) noexcept
 {
     return intrusive::Ptr<Arena>(details::createArena(
         details::ArenaGeometry {
@@ -379,7 +384,7 @@ template <BlockSource SourceT>
         }));
 }
 
-[[nodiscard]] inline intrusive::Ptr<Arena> makeArena() noexcept
+inline intrusive::Ptr<Arena> Arena::create() noexcept
 {
     return intrusive::Ptr<Arena>(details::createArena(
         details::ArenaGeometry {.blockSize = defaultArenaBlockSize, .blockAlignment = defaultArenaBlockSize},

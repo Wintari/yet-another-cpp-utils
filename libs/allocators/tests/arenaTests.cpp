@@ -23,7 +23,6 @@ using yautils::allocators::Arena;
 using yautils::allocators::BlockAllocator;
 using yautils::allocators::BlockSource;
 using yautils::allocators::defaultArenaBlockSize;
-using yautils::allocators::makeArena;
 using yautils::intrusive::Ptr;
 
 namespace
@@ -237,8 +236,8 @@ void testArenaCreationAndGeometry()
     RecordingSource source(512, 64);
 
     {
-        Ptr<Arena> arena = makeArena(source);
-        check(static_cast<bool>(arena), "makeArena returns an arena for a usable source");
+        Ptr<Arena> arena = Arena::create(source);
+        check(static_cast<bool>(arena), "Arena::create returns an arena for a usable source");
         if (not arena)
         {
             return;
@@ -273,7 +272,7 @@ void testArenaCreationFailures()
     allocationProbe::reset();
     {
         RecordingSource tinySource(1, alignof(void*));
-        Ptr<Arena>      tinyArena = makeArena(tinySource);
+        Ptr<Arena>      tinyArena = Arena::create(tinySource);
         check(not tinyArena, "too-small source geometry returns an empty arena");
         check(tinySource.allocateCalls == 0 and tinySource.releaseCalls == 0,
               "too-small geometry is rejected before allocateBlock and changes no source block state");
@@ -281,7 +280,7 @@ void testArenaCreationFailures()
 
     RecordingSource unavailableSource(512, 64);
     unavailableSource.failNextAllocation = true;
-    Ptr<Arena> unavailableArena          = makeArena(unavailableSource);
+    Ptr<Arena> unavailableArena          = Arena::create(unavailableSource);
     check(not unavailableArena, "initial allocateBlock returning nullptr produces an empty pointer");
     check(unavailableSource.allocateCalls == 1, "initial source allocation is attempted once");
     check(unavailableSource.acquiredCount == 0 and unavailableSource.releaseCalls == 0,
@@ -301,7 +300,7 @@ void testArenaAllocationSemantics()
     }
 
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "arena for allocation tests is created");
         if (not arena)
         {
@@ -364,7 +363,7 @@ void testArenaGrowthAndAbandonedTail()
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "growth test arena is created");
         if (not arena)
         {
@@ -443,7 +442,7 @@ void testArenaOversizedRequestUsesDedicatedBlock()
     allocationProbe::reset();
     RecordingSource source(512, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "oversized-request test arena is created");
         if (not arena)
         {
@@ -496,7 +495,7 @@ void testArenaOversizedAlignedRequestUsesDedicatedBlock()
     allocationProbe::reset();
     RecordingSource source(1024, 512);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "aligned oversized-request test arena is created");
         if (not arena)
         {
@@ -541,7 +540,7 @@ void testArenaSourceFailureFallsBackToHeapBlock()
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "source-exhaustion fallback test arena is created");
         if (not arena)
         {
@@ -599,7 +598,7 @@ void testArenaOwnershipAndExactReturn()
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "ownership test arena is created");
         if (not arena)
         {
@@ -650,8 +649,8 @@ void testArenaDefaultSource()
     static_assert(defaultArenaBlockSize == 4096);
     allocationProbe::reset();
     {
-        Ptr<Arena> arena = makeArena();
-        check(static_cast<bool>(arena), "makeArena() succeeds with the new-backed source");
+        Ptr<Arena> arena = Arena::create();
+        check(static_cast<bool>(arena), "Arena::create() succeeds with the new-backed source");
         if (not arena)
         {
             return;
@@ -712,7 +711,7 @@ void testArenaDefaultSourceFailure()
     allocationProbe::reset();
     allocationProbe::state().alignedAllocationFailuresRemaining = 1;
     {
-        Ptr<Arena> arena = makeArena();
+        Ptr<Arena> arena = Arena::create();
         check(not arena, "failed default first-block allocation returns an empty pointer");
         check(allocationProbe::state().alignedAllocationAttempts == 1, "default initialization attempts one block");
         check(allocationProbe::state().alignedAllocationCount == 0, "failed default allocation records no block");
@@ -722,7 +721,7 @@ void testArenaDefaultSourceFailure()
           "the injected default allocation failure is consumed");
 
     {
-        Ptr<Arena> retry = makeArena();
+        Ptr<Arena> retry = Arena::create();
         check(static_cast<bool>(retry), "default arena creation succeeds after the failure");
         check(allocationProbe::state().alignedAllocationCount == 1, "retry acquires its first block");
     }
@@ -735,7 +734,7 @@ void testArenaDoesNotRunUserDestructors()
     NonTrivialObject::destroyed = 0;
     {
         RecordingSource source(512, 64);
-        Ptr<Arena>      arena = makeArena(source);
+        Ptr<Arena>      arena = Arena::create(source);
         check(static_cast<bool>(arena), "destructor-test arena is created");
         if (not arena)
         {
@@ -765,7 +764,7 @@ void testArenaReset()
     allocationProbe::reset();
     {
         RecordingSource source(1024, 64);
-        Ptr<Arena>      arena = makeArena(source);
+        Ptr<Arena>      arena = Arena::create(source);
         check(static_cast<bool>(arena), "reset test arena is created");
         if (not arena)
         {
@@ -839,7 +838,7 @@ void testArenaResetThenGrowAgain()
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "reset-regrow arena is created");
         if (not arena)
         {
@@ -886,7 +885,7 @@ void testArenaCreateObject()
     CreatedObject::destroyed   = 0;
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "create test arena is created");
         if (not arena)
         {
@@ -964,7 +963,7 @@ void testArenaCreateArray()
     CreatedObject::destroyed   = 0;
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "array test arena is created");
         if (not arena)
         {
@@ -1072,7 +1071,7 @@ void testArenaCreateArrayValueInitializes()
         block.fill(std::byte {0xA5});
     }
 
-    Ptr<Arena> arena = makeArena(source);
+    Ptr<Arena> arena = Arena::create(source);
     check(static_cast<bool>(arena), "value-init array test arena is created");
     if (not arena)
     {
@@ -1097,7 +1096,7 @@ void testBlockAllocatorAsBlockSource()
     {
         BlockAllocator<1024, 64, 2> blockSource;
         {
-            Ptr<Arena> arena = makeArena(blockSource);
+            Ptr<Arena> arena = Arena::create(blockSource);
             check(static_cast<bool>(arena), "BlockAllocator satisfies BlockSource at runtime");
             if (arena)
             {
@@ -1117,7 +1116,7 @@ void testArenaFallbackFailureLeavesArenaUsable()
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "fallback-failure test arena is created");
         if (not arena)
         {
@@ -1164,7 +1163,7 @@ void testArenaDedicatedBlockRelease()
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "dedicated-release test arena is created");
         if (not arena)
         {
@@ -1205,7 +1204,7 @@ void testArenaDedicatedAlignmentBeyondBlockAlignment()
     allocationProbe::reset();
     RecordingSource source(1024, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "over-aligned dedicated test arena is created");
         if (not arena)
         {
@@ -1245,7 +1244,7 @@ void testArenaOverflowingRequestLeavesStateUnchanged()
     allocationProbe::reset();
     RecordingSource source(512, 64);
     {
-        Ptr<Arena> arena = makeArena(source);
+        Ptr<Arena> arena = Arena::create(source);
         check(static_cast<bool>(arena), "overflow-request test arena is created");
         if (not arena)
         {
@@ -1311,7 +1310,7 @@ int runArenaTerminationProbe(const char* mode)
     }
 
     RecordingSource source(512, 64);
-    Ptr<Arena>      arenaValue = makeArena(source);
+    Ptr<Arena>      arenaValue = Arena::create(source);
     if (not arenaValue)
     {
         return 1;
@@ -1341,5 +1340,5 @@ static_assert(noexcept(std::declval<Arena&>().allocate(1)));
 static_assert(noexcept(std::declval<Arena&>().allocate(1, alignof(std::max_align_t))));
 static_assert(noexcept(std::declval<const Arena&>().addRef()));
 static_assert(noexcept(std::declval<const Arena&>().release()));
-static_assert(noexcept(makeArena(std::declval<RecordingSource&>())));
-static_assert(noexcept(makeArena()));
+static_assert(noexcept(Arena::create(std::declval<RecordingSource&>())));
+static_assert(noexcept(Arena::create()));

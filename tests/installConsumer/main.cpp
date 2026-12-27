@@ -63,7 +63,7 @@ int main()
         intrusiveCopy.get() != nullptr and intrusiveCopy->value == 7 and not static_cast<bool>(intrusiveValue);
 
     yautils::allocators::BlockAllocator<256, 16, 2> blockSource;
-    auto                                            arena        = yautils::allocators::makeArena(blockSource);
+    auto                                            arena        = yautils::allocators::Arena::create(blockSource);
     auto*                                           arenaBytes   = arena ? arena->allocate(16, 16) : nullptr;
     const bool                                      allocatorsOk = arenaBytes != nullptr;
 
