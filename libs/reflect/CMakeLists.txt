@@ -41,7 +41,7 @@ target_compile_definitions(cpp_utils_reflect INTERFACE
     "YAUTILS_REFLECT_MAX_FIELDS=${CPP_UTILS_REFLECT_MAX_FIELDS}")
 
 if(BUILD_TESTING)
-    cpp_utils_add_test(reflect tests/reflectTests.cpp)
+    cpp_utils_add_test(reflect reflectTests.cpp)
     target_compile_definitions(cpp_utils_reflect_tests PRIVATE
         "YAUTILS_REFLECT_TEST_LIMIT=${CPP_UTILS_REFLECT_MAX_FIELDS}")
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
