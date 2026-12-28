@@ -7,4 +7,4 @@
 
 
 # Converting Ptr<OtherT> -> Ptr<ValueT> constructors are intentionally implicit, like std::shared_ptr.
-noExplicitConstructor:libs/intrusivePtr/include/yautils/intrusivePtr/ptr.hpp
+noExplicitConstructor:libs/intrusivePtr/yautils/intrusivePtr/ptr.hpp

@@ -7,7 +7,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/generateFields.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/generateLimitTests.cmake")
 
-set(reflectGeneratedIncludeDir "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+set(reflectGeneratedIncludeDir "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(reflectGeneratedFields "${reflectGeneratedIncludeDir}/yautils/details/reflectFields.hpp")
 file(MAKE_DIRECTORY "${reflectGeneratedIncludeDir}/yautils/details")
 execute_process(
