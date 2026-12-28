@@ -6,7 +6,7 @@
 
 1. В корневом `CMakeLists.txt` вызови `cpp_utils_declare_library(<name> [REQUIRES ...])`. Появится опция `CPP_UTILS_WITH_<NAME>` (по умолчанию ON) и цель `yautils::<name>`.
 2. В `libs/<name>/CMakeLists.txt`: `cpp_utils_library(<name>)`, `cpp_utils_add_test(<name> tests/<name>Tests.cpp)`, `cpp_utils_install(<name>)`.
-3. Заголовки — в `libs/<name>/include/yautils/<name>/`, тесты — в `libs/<name>/tests/`.
+3. Заголовки — в `libs/<name>/yautils/<name>/`, тесты — в `libs/<name>/tests/`.
 
 `cpp_utils_library` создаёт INTERFACE-цель `cpp_utils_<name>` с алиасом `yautils::<name>`, включает C++20, пути include, `REQUIRES`-зависимости и для Clang/GNU `-fno-exceptions -fno-rtti`. Для компилируемой библиотеки укажи `TYPE STATIC`/`SHARED` и `SOURCES ...`.
 

@@ -142,9 +142,9 @@ function(cpp_utils_library name)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(cpp_utils_${name} ${_scope} -fno-exceptions -fno-rtti)
   endif()
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/yautils")
     target_include_directories(cpp_utils_${name} ${_scope}
-      $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+      $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
       $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     )
   endif()
@@ -219,8 +219,8 @@ function(cpp_utils_install name)
     message(FATAL_ERROR "cpp_utils_install(${name}): target cpp_utils_${name} does not exist")
   endif()
   install(TARGETS cpp_utils_${name} EXPORT cpp_utilsTargets)
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/include")
-    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/yautils")
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/yautils/" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/yautils")
   endif()
 endfunction()
 
