@@ -3,7 +3,7 @@ cpp_utils_library(intrusivePtr)
 if(BUILD_TESTING)
     find_package(Threads REQUIRED)
 
-    cpp_utils_add_test(intrusivePtr tests/intrusivePtrTests.cpp)
+    cpp_utils_add_test(intrusivePtr intrusivePtrTests.cpp)
     target_link_libraries(cpp_utils_intrusivePtr_tests PRIVATE Threads::Threads)
     add_test(NAME cpp_utils_intrusivePtr_terminateDeref COMMAND cpp_utils_intrusivePtr_tests --expect-terminate-deref)
     add_test(NAME cpp_utils_intrusivePtr_terminateArrow COMMAND cpp_utils_intrusivePtr_tests --expect-terminate-arrow)

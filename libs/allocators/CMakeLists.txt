@@ -1,7 +1,7 @@
 cpp_utils_library(allocators)
 
 if(BUILD_TESTING)
-    cpp_utils_add_test(allocators tests/blockAllocatorTests.cpp tests/arenaTests.cpp tests/arenaSecondTranslationUnit.cpp)
+    cpp_utils_add_test(allocators blockAllocatorTests.cpp arenaTests.cpp arenaSecondTranslationUnit.cpp)
 
     add_test(NAME cpp_utils_allocators_terminateZeroAlignment
              COMMAND cpp_utils_allocators_tests --expect-terminate-zero-alignment)
